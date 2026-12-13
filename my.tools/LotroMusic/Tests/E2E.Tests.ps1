@@ -17,6 +17,13 @@
     e2e-state.json (git-ignored) for later levels.
 #>
 
+BeforeDiscovery {
+    # -ForEach data must exist at discovery time, before BeforeAll runs.
+    $discoveryConfig = Join-Path $PSScriptRoot 'e2e-config.json'
+    if (-not (Test-Path $discoveryConfig)) { $discoveryConfig = Join-Path $PSScriptRoot 'e2e-config.example.json' }
+    $discoveryEmotes = @((Get-Content $discoveryConfig -Raw | ConvertFrom-Json).emotes)
+}
+
 BeforeAll {
     . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
     Import-LotroMusicForTest
@@ -102,7 +109,8 @@ Describe 'Level 1 - single emote round trip' -Tag Level1, E2E {
 
     It 'at least one text mode works (saved for later levels)' {
         $working = @('ScanCode', 'Unicode', 'Paste') | Where-Object { $script:modeResults[$_].Verified }
-        $working | Should -Not -BeNullOrEmpty -Because 'no text mode got an emote into the game'
+        $working | Should -Not -BeNullOrEmpty -Because ('no text mode was confirmed. If you saw the emotes in game, the keys work and the chat log is the problem ' +
+            '(wrong file, or the game writes it late): set "verify": "Manual" in Tests\e2e-config.json, or set chatLogPath')
         $chosen = @($working)[0]
         Save-E2EState @{ textMode = $chosen; workingTextModes = @($working); level1At = (Get-Date).ToString('o') }
         Write-Host "    using text mode: $chosen"
@@ -144,7 +152,7 @@ Describe 'Level 2 - repeated emotes' -Tag Level2, E2E {
         $lat[-1] | Should -BeLessThan ($e2e.timeoutSeconds * 1000)
     }
 
-    It 'canned emote <_> is accepted' -ForEach @($e2e.emotes) {
+    It 'canned emote <_> is accepted' -ForEach $discoveryEmotes {
         $r = Send-LotroEmote $_ -TextMode (Get-E2ETextMode) -Verify $verifyBy -TimeoutSeconds $e2e.timeoutSeconds
         if (-not $r.Verified) { Set-ItResult -Inconclusive -Because "no chat log line containing '$($_.TrimStart('/'))' (the game's wording may differ)" }
     }
@@ -167,6 +175,11 @@ Describe 'Level 3 - interference guards' -Tag Level3, E2E {
     }
 
     It 'stops typing, leaks no keys, and sends nothing when focus leaves the client' {
+        # Needs a typed mode: a paste finishes before the focus thief fires.
+        $working = @((Get-E2EState).workingTextModes)
+        $mode = @('ScanCode', 'Unicode') | Where-Object { -not $working.Count -or $working -contains $_ } | Select-Object -First 1
+        if (-not $mode) { Set-ItResult -Skipped -Because 'only the Paste text mode works on this client'; return }
+
         $w = InModuleScope LotroMusic { Find-LotroWindow }
         $nonce = InModuleScope LotroMusic { New-E2ENonce }
         $command = "/emote tunes up slowly and carefully, checking every string before the next song ($nonce)"
@@ -205,7 +218,7 @@ Describe 'Level 3 - interference guards' -Tag Level3, E2E {
         try {
             $err = $null
             try {
-                InModuleScope LotroMusic -Parameters @{ Command = $command; Window = $w; Mode = (Get-E2ETextMode) } {
+                InModuleScope LotroMusic -Parameters @{ Command = $command; Window = $w; Mode = $mode } {
                     Invoke-ChatCommand -Command $Command -TextMode $Mode -Window $Window -KeyDelayMs 40
                 }
             }

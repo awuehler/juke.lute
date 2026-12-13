@@ -77,6 +77,11 @@ namespace LotroMusic
             return SendInput((uint)inputs.Length, inputs, Marshal.SizeOf(typeof(INPUT))) == inputs.Length;
         }
 
+        public static bool IsMinimized(IntPtr h)
+        {
+            return IsIconic(h);
+        }
+
         public static uint WindowProcessId(IntPtr h)
         {
             uint pid;

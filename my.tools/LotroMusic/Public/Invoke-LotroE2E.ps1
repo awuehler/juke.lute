@@ -56,10 +56,12 @@ function Invoke-LotroE2E {
         if ((Read-Host 'Type GO to start') -ne 'GO') { Write-Host 'Cancelled.'; return }
     }
 
-    $tags = @('Offline') + ($levels | ForEach-Object { "Level$_" })
+    # Offline tests, then the typing pre-flight (a scratch window, no game), then the live levels.
+    $tags = @('Offline', 'Typing') + ($levels | ForEach-Object { "Level$_" })
     $quote = { param ($s) "'" + ($s -replace "'", "''") + "'" }
     # Offline test files first, the live levels last.
-    $files = @(Get-ChildItem -LiteralPath $testsPath -Filter '*.Tests.ps1' | Sort-Object { $_.Name -eq 'E2E.Tests.ps1' }, Name)
+    $files = @(Get-ChildItem -LiteralPath $testsPath -Filter '*.Tests.ps1' |
+        Sort-Object { $_.Name -eq 'E2E.Tests.ps1' }, { $_.Name -eq 'Typing.Tests.ps1' }, Name)
 
     # Run Pester in a child PowerShell that shares this console (so prompts
     # still work). Running it from inside this module would nest the test
@@ -76,7 +78,7 @@ function Invoke-LotroE2E {
         '$c.TestResult.Enabled = $true'
         "`$c.TestResult.OutputPath = $(& $quote $OutputPath)"
         '$r = Invoke-Pester -Configuration $c'
-        'exit $r.FailedCount'
+        'if ($r.Result -eq ''Passed'') { exit 0 } else { exit [Math]::Max(1, $r.FailedCount + $r.FailedBlocksCount + $r.FailedContainersCount) }'
     ) -join "`n"
 
     $shell = (Get-Process -Id $PID).Path

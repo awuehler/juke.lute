@@ -46,10 +46,13 @@ function Invoke-ChatCommand {
     $started = Get-Date
 
     try {
+        $wasMinimized = $native::IsMinimized($target)
         if (-not $native::ForceForeground($target, 1500)) {
             throw 'Could not bring the LOTRO window to the front.'
         }
-        Start-Sleep -Milliseconds 150
+        # A client restoring from minimized may not take keys at once; any
+        # letter that lands before the chat box opens is a game keybind.
+        Start-Sleep -Milliseconds $(if ($wasMinimized) { 1500 } else { 150 })
         if ($native::GetForegroundWindow() -ne $target) { throw 'Focus left the LOTRO window before chat was opened; nothing was typed.' }
 
         [void]$native::TapScan([LotroMusic.Native]::ScanEnter, 30)

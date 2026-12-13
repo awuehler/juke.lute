@@ -47,6 +47,7 @@ End to end tests (offline tests first, then levels 0 to 3 against the running cl
     PS> Invoke-LotroE2E -Level 1        # one level only
 
   - Level 1 tries all three text modes (ScanCode, Unicode, Paste) and saves the first that works to `Tests\e2e-state.json` for later levels
+  - A `Typing` pre-flight runs first: a small scratch window takes focus for a few seconds while text is typed into it
   - Level 3 asks you to tap Shift, then opens a small focus-stealing window mid-send to prove no keys leak; clear the game's chat box when it asks
   - Offline tests only: `Invoke-Pester .\my.tools\LotroMusic\Tests -Tag Offline`
 
@@ -123,7 +124,8 @@ Every send first runs the instrument check.
   - `Find-LotroWindow`: locate the lotroclient64 main window (pick by character if more than one)
   - `Invoke-ChatCommand`: bring the window forward, Enter, type, Enter, restore focus
     - SendInput with scan codes (DirectX clients often ignore virtual-key only input)
-    - Text mode A: unicode characters; mode B: clipboard + Ctrl+V (tests decide which works)
+    - Text modes: ScanCode (default; LOTRO reads DirectInput scan codes), Unicode, or Paste (clipboard + Ctrl+V, clipboard restored); level 1 decides which the client accepts
+    - A client restored from minimized gets a longer settle delay first, since any letter that lands before the chat box opens is a game keybind
   - Guards
     - Check the foreground window before every key; abort if focus moved
     - Refuse to send if the player pressed a key within the last 2 seconds
@@ -163,7 +165,7 @@ Each test `/emote` carries a nonce, e.g. `/emote tunes up (e2e-7f3a)`, and passe
 | Level | Test | Proves |
 |---|---|---|
 | 0 Window | Find, focus, restore | Window handling |
-| 1 Emote | One nonce /emote round trip | Keys arrive and can be read back; picks text mode A or B |
+| 1 Emote | One nonce /emote round trip per text mode | Keys arrive and can be read back; picks the text mode |
 | 2 Repeat | Five emotes, unique nonces | Pacing, no drops or doubles, latency numbers |
 | 3 Interference | Send while typing / chat box open | Guards hold, no stray keys |
 | 4 Instrument | Hotbar key for an instrument, then plugin status | Equip by keystroke |
@@ -173,7 +175,8 @@ Each test `/emote` carries a nonce, e.g. `/emote tunes up (e2e-7f3a)`, and passe
 
   - Fixtures live in `LotroMusic\Tests\Fixtures\_e2e` and are copied into `Music\_e2e` by the test setup
   - Run tests in a quiet spot in game; /emote text is visible to nearby players
-  - Only levels 0 and the offline unit tests run without a live client
+  - Without a live client: the offline tests (mocked guards, chat log reader, module shape) and the `Typing` pre-flight, which types into a scratch window this test opens, in all three text modes, to prove the real key path; levels 0 and up need the client
+  - The nonce match proves the text reached a chat log line, not which channel it went to; watch the first runs by eye (a lost leading `/` would say the text aloud instead of emoting)
 
 ## Module Layout
 
