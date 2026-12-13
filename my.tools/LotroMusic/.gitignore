@@ -2,3 +2,5 @@
 Tests/e2e-config.json
 # Test output
 Tests/e2e-results.xml
+# Remembered e2e findings (working text mode, latency)
+Tests/e2e-state.json

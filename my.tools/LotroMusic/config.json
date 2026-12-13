@@ -4,12 +4,13 @@
   "musicPath": null,
   "pluginDataPath": null,
   "chatLogPath": null,
+  "chatLogFilter": "*.txt",
   "cachePath": null,
   "delivery": {
     "defaultMode": "Clipboard",
     "keystrokes": {
       "enabled": false,
-      "textMode": "Unicode",
+      "textMode": "ScanCode",
       "minSecondsBetweenSends": 2,
       "userInputQuietSeconds": 2,
       "idleStopMinutes": 10,

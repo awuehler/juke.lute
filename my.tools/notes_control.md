@@ -2,6 +2,7 @@
 
 - [Table Of Contents](#table-of-contents)
   - [Music Control (In Development)](#music-control-in-development)
+  - [Quick Start (Step 1)](#quick-start-step-1)
   - [Ground Rules](#ground-rules)
   - [Architecture](#architecture)
   - [1. Library Index](#1-library-index)
@@ -21,8 +22,33 @@
 
 A PowerShell module (`my.tools\LotroMusic`) to pick, queue, and hand off *.abc melodies to LOTRO from outside the game client. It builds on the same Music folder used by the "Jukebox Player" and "Songbook Index" scripts.
 
-- Status: **staged** (design + module skeleton); every public function is a stub until its build step lands
-- Target: Powershell 7 (Windows Powershell 5.1 should also work), Pester 5 for tests
+- Status: **step 1 built** (emote injection, levels 0 to 3 of the e2e suite); every other public function is a stub until its build step lands
+- Target: Powershell 7 (Windows Powershell 5.1 also loads it), Pester 5 or newer for tests
+
+## Quick Start (Step 1)
+
+Keystroke sending is off by default. Turn it on for one Powershell session only, then send an emote:
+
+    PS> Import-Module .\my.tools\LotroMusic\LotroMusic.psd1
+    PS> Send-LotroEmote wave -WhatIf                 # shows the command, sends nothing
+    PS> $env:LOTROMUSIC_KEYSTROKES = '1'
+    PS> Send-LotroEmote wave
+    PS> Send-LotroEmote -Text 'tunes up' -Verify Manual
+
+To leave it on for good, create `%APPDATA%\LotroMusic\config.json` with your own overrides (it is merged over the module's config.json and never committed):
+
+    { "delivery": { "keystrokes": { "enabled": true } } }
+
+Chat log read-back (`-Verify ChatLog`) needs chat logging on in game. Until its file name and folder are confirmed, every `*.txt` file in the LOTRO home folder is watched; set `chatLogPath` (file or folder) in the same user config once known.
+
+End to end tests (offline tests first, then levels 0 to 3 against the running client; stops at the first failure):
+
+    PS> Invoke-LotroE2E                 # asks you to type GO first
+    PS> Invoke-LotroE2E -Level 1        # one level only
+
+  - Level 1 tries all three text modes (ScanCode, Unicode, Paste) and saves the first that works to `Tests\e2e-state.json` for later levels
+  - Level 3 asks you to tap Shift, then opens a small focus-stealing window mid-send to prove no keys leak; clear the game's chat box when it asks
+  - Offline tests only: `Invoke-Pester .\my.tools\LotroMusic\Tests -Tag Offline`
 
 ## Ground Rules
 
@@ -173,8 +199,8 @@ Each test `/emote` carries a nonce, e.g. `/emote tunes up (e2e-7f3a)`, and passe
 
 To confirm in game before building on them:
 
-  - Chat log file name/location, and whether emote lines include the character name
-  - Whether the chat box accepts Ctrl+V (text mode B)
+  - Chat log file name/location, and whether emote lines include the character name (level 1 prints the file it found)
+  - Which text mode the client accepts: ScanCode, Unicode, or Paste (level 1 answers this)
   - Whether Enter is safe to send while another game panel (e.g. the map) has focus
   - Whether /play accepts backslash paths and a part number, e.g. `/play juke.duet\<name> 2`
   - Instruments equip in the ranged slot for every class

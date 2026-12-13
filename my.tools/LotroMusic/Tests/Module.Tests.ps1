@@ -16,12 +16,11 @@ BeforeDiscovery {
 BeforeAll {
     $root = Split-Path $PSScriptRoot -Parent
     $manifest = Join-Path $root 'LotroMusic.psd1'
-    Import-Module $manifest -Force
+    . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
+    Import-LotroMusicForTest
 }
 
-AfterAll {
-    Remove-Module LotroMusic -ErrorAction SilentlyContinue
-}
+AfterAll { Remove-LotroMusicAfterTest }
 
 Describe 'Module shape' -Tag Offline {
     It 'has a valid manifest' {
