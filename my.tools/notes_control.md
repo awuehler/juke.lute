@@ -1,0 +1,182 @@
+# Table Of Contents
+
+- [Table Of Contents](#table-of-contents)
+  - [Music Control (In Development)](#music-control-in-development)
+  - [Ground Rules](#ground-rules)
+  - [Architecture](#architecture)
+  - [1. Library Index](#1-library-index)
+  - [2. Selection And Queue](#2-selection-and-queue)
+  - [3. Instrument Check](#3-instrument-check)
+  - [4. Delivery](#4-delivery)
+  - [5. Emote Injection](#5-emote-injection)
+  - [6. Watching Playback](#6-watching-playback)
+  - [7. Session Log](#7-session-log)
+  - [8. Band Play](#8-band-play)
+  - [End To End Tests](#end-to-end-tests)
+  - [Module Layout](#module-layout)
+  - [Build Order](#build-order)
+  - [Open Questions](#open-questions)
+
+## Music Control (In Development)
+
+A PowerShell module (`my.tools\LotroMusic`) to pick, queue, and hand off *.abc melodies to LOTRO from outside the game client. It builds on the same Music folder used by the "Jukebox Player" and "Songbook Index" scripts.
+
+- Status: **staged** (design + module skeleton); every public function is a stub until its build step lands
+- Target: Powershell 7 (Windows Powershell 5.1 should also work), Pester 5 for tests
+
+## Ground Rules
+
+The LOTRO terms of service forbid 3rd party programs that play the game on behalf of the player. This module is designed so that **the player triggers every in-game action**; the module only prepares the next one.
+
+  - Default delivery is the clipboard (player pastes the command)
+  - Keystroke injection is opt-in, for attended use only, one command per action
+  - A small allow-list of commands (emotes, /play, /playstart) is all that may be sent
+  - Nothing runs unattended (idle input check; no timers that fire commands on their own)
+
+## Architecture
+
+    +----------------- Powershell (outside the game) -----------------+
+    | 1. Library index -> 2. Select/queue -> 3. Instrument check      |
+    |                                              |                  |
+    | 7. Session log <- 6. Watch playback <- 4/5. Deliver (play/emote)|
+    +-----------------------------------------------------------------+
+                  | clipboard / keystrokes / PluginData files
+                  v
+       LOTRO client + MusicBridge plugin (equip buttons, next song, status)
+
+## 1. Library Index
+
+`Update-AbcLibrary` scans the Music folder and caches one record per file and per part.
+
+  - Header fields: `X:` (part number), `T:` (title plus "(m:ss)" duration), `C:`, `M:`, `Q:`, `K:`
+  - `%%part-name` gives the exact in-game instrument for each part (present in the jukebox files)
+  - `/play` path is relative to Music without the `.abc` extension, e.g. `juke.violin\favs\Artist-Song(violin)`
+  - Incremental rescan (only files changed since the last index); cache kept as JSON outside the repo
+
+## 2. Selection And Queue
+
+  - `Find-Song` filters by title, composer, folder, instrument, family, and length
+  - `Select-Song` offers an interactive pick list (`Out-ConsoleGridView` if installed, else a numbered prompt like jukebox.ps1)
+  - `New-Playlist`, `Add-PlaylistSong`, `Get-NextSong` keep playlists and queue state as JSON
+  - `Optimize-Queue -GroupByInstrument` reorders a shuffle so fewer instrument swaps are needed
+
+## 3. Instrument Check
+
+`Get-SongInstrument` reports which instrument(s) a melody wants; `Sync-Instrument` compares that to what the character holds.
+
+  - `instruments.json` maps spelling variants seen in the files to in-game item names (e.g. "Travellers Trusty Fiddle" -> "Traveller's Trusty Fiddle") and to a family (lute, fiddle, flute, bassoon, harp, ...)
+  - Fallback order when `%%part-name` is missing: filename suffix "(bassoon)", then folder name "juke.bassoon"
+  - Exact item match passes; same family is a warning (fiddles do not sound alike); no match blocks the send
+
+| Situation | Action |
+|---|---|
+| Right instrument equipped | Send the /play command |
+| Right instrument in backpack | Plugin shows an "Equip: \<item\>" quickslot (player clicks) |
+| Not carried by this character | Skip, offer a family substitute, or name a character that has it |
+| Multi-part file | Pick the part that matches the equipped instrument (`/play <file> <part>`) |
+| End of playlist | Plugin shows "Re-equip \<previous ranged item\>" |
+
+Plugins cannot equip items and LOTRO has no /equip command; equipping is always a player click on a quickslot (or, in opt-in keystroke mode, a hotbar key the player assigned).
+
+## 4. Delivery
+
+`Send-PlayCommand -Mode Clipboard|Plugin|Keystrokes`
+
+| Mode | How | Notes |
+|---|---|---|
+| Clipboard (default) | `/play <path>` placed on the clipboard | Player pastes into chat |
+| Plugin | Queue written to PluginData; MusicBridge shows a "Next song" quickslot | Same mechanism Songbook uses |
+| Keystrokes | `Invoke-ChatCommand` (shared with emotes) | Opt-in; attended only |
+
+Every send first runs the instrument check.
+
+## 5. Emote Injection
+
+`Send-LotroEmote dance` or `Send-LotroEmote -Text "tunes up"` is the simplest possible end-to-end path, so it is built and proven first. `/play` keystroke delivery reuses the same plumbing.
+
+  - `Find-LotroWindow`: locate the lotroclient64 main window (pick by character if more than one)
+  - `Invoke-ChatCommand`: bring the window forward, Enter, type, Enter, restore focus
+    - SendInput with scan codes (DirectX clients often ignore virtual-key only input)
+    - Text mode A: unicode characters; mode B: clipboard + Ctrl+V (tests decide which works)
+  - Guards
+    - Check the foreground window before every key; abort if focus moved
+    - Refuse to send if the player pressed a key within the last 2 seconds
+    - Allow-list of commands only; at least 2 seconds between sends; nothing after 10 minutes idle
+    - If LOTRO runs elevated, the script must run elevated too (UIPI)
+
+Verification sources (proof the game received the command):
+
+| Source | How | Notes |
+|---|---|---|
+| Chat log file | Enable logging on a chat tab that shows emotes; `Watch-ChatLog` tails it | No plugin needed |
+| Plugin listener | MusicBridge listens to chat and writes emote lines to its status file | Exact timestamps |
+| Screenshot | Before/after capture of the client window | Failure diagnosis only |
+
+Each test `/emote` carries a nonce, e.g. `/emote tunes up (e2e-7f3a)`, and passes only when that exact text shows up within the timeout.
+
+## 6. Watching Playback
+
+`Watch-LotroPlayback`
+
+  - Start: chat log line, plugin status, or the *.abc last-access time (blind to replays within about an hour)
+  - End: start time plus the "(m:ss)" duration from the title
+  - Also checks that the equipped instrument matched the part that was played
+
+## 7. Session Log
+
+`Export-SessionLog` writes timestamp, title, composer, folder, instrument, part, and length to CSV (and optional "now playing" text for an overlay).
+
+## 8. Band Play
+
+`Get-BandAssignment` matches each part's instrument to the band member who carries it and prepares each member's `/play <file> sync <part>` line, plus `/playstart` for the leader.
+
+## End To End Tests
+
+`Invoke-LotroE2E` runs the Pester suite under `LotroMusic\Tests`. Each level drives the next feature through the same path; a failure stops the run.
+
+| Level | Test | Proves |
+|---|---|---|
+| 0 Window | Find, focus, restore | Window handling |
+| 1 Emote | One nonce /emote round trip | Keys arrive and can be read back; picks text mode A or B |
+| 2 Repeat | Five emotes, unique nonces | Pacing, no drops or doubles, latency numbers |
+| 3 Interference | Send while typing / chat box open | Guards hold, no stray keys |
+| 4 Instrument | Hotbar key for an instrument, then plugin status | Equip by keystroke |
+| 5 Play | `/play _e2e\scale-<family>` (10 second fixture) | Play path, start and end detection |
+| 6 Queue | 3 song playlist across 2 instruments | Queue + instrument check + log together |
+| 7 Recovery | Alt-tab mid-test, client closed | Clean abort and clear error |
+
+  - Fixtures live in `LotroMusic\Tests\Fixtures\_e2e` and are copied into `Music\_e2e` by the test setup
+  - Run tests in a quiet spot in game; /emote text is visible to nearby players
+  - Only levels 0 and the offline unit tests run without a live client
+
+## Module Layout
+
+    my.tools\LotroMusic\
+      LotroMusic.psd1 / LotroMusic.psm1
+      config.json           default paths and delivery mode (overridable)
+      instruments.json      item name variants and families
+      Public\               exported commands (one file each)
+      Private\              helpers (abc parsing, window/input, bridge files)
+      Plugin\               MusicBridge Lua plugin (step 5)
+      Tests\                Pester 5 suites and e2e fixtures
+
+## Build Order
+
+  1. Emote injection with test levels 0 to 3 (window, input, chat log read back)
+  2. Library index with parts and instruments, plus search
+  3. Playlists, delivery (clipboard and keystrokes), instrument check; test levels 4 and 5
+  4. Session log and chat log watching; test level 6
+  5. MusicBridge plugin (equip buttons, next song, status); test level 7
+  6. Band helpers
+
+## Open Questions
+
+To confirm in game before building on them:
+
+  - Chat log file name/location, and whether emote lines include the character name
+  - Whether the chat box accepts Ctrl+V (text mode B)
+  - Whether Enter is safe to send while another game panel (e.g. the map) has focus
+  - Whether /play accepts backslash paths and a part number, e.g. `/play juke.duet\<name> 2`
+  - Instruments equip in the ranged slot for every class
+  - Whether instrument swaps are blocked in combat or during a song
+  - How to stop a song cleanly

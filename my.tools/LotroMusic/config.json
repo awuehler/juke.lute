@@ -1,0 +1,22 @@
+{
+  "_comment": "Defaults for the LotroMusic module. A null path means: derive it from the current user's Documents folder (or LOCALAPPDATA for the cache).",
+  "lotroHome": null,
+  "musicPath": null,
+  "pluginDataPath": null,
+  "chatLogPath": null,
+  "cachePath": null,
+  "delivery": {
+    "defaultMode": "Clipboard",
+    "keystrokes": {
+      "enabled": false,
+      "textMode": "Unicode",
+      "minSecondsBetweenSends": 2,
+      "userInputQuietSeconds": 2,
+      "idleStopMinutes": 10,
+      "allowList": [ "/play", "/playstart", "/emote", "/dance", "/wave", "/bow", "/cheer", "/clap", "/salute" ]
+    }
+  },
+  "instrumentHotkeys": {
+    "_comment": "Optional: hotbar keys the player assigned to each instrument, e.g. \"Lute of Ages\": \"Ctrl+1\". Used only in Keystrokes mode."
+  }
+}

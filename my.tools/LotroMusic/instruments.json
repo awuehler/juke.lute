@@ -1,0 +1,37 @@
+{
+  "_comment": "Instrument names as used by %%part-name, mapped to in-game items and families. Aliases are spellings found in existing *.abc files. folderTags map juke folder / filename suffix tags to the item the jukebox files are tuned for.",
+  "items": [
+    { "name": "Lute of Ages",              "family": "lute",     "aliases": [] },
+    { "name": "Basic Lute",                "family": "lute",     "aliases": [] },
+    { "name": "Basic Harp",                "family": "harp",     "aliases": [] },
+    { "name": "Misty Mountain Harp",       "family": "harp",     "aliases": [] },
+    { "name": "Basic Theorbo",             "family": "theorbo",  "aliases": [ "Theorbo" ] },
+    { "name": "Basic Flute",               "family": "flute",    "aliases": [ "Flute" ] },
+    { "name": "Basic Clarinet",            "family": "clarinet", "aliases": [ "Clarinet" ] },
+    { "name": "Basic Horn",                "family": "horn",     "aliases": [ "Horn" ] },
+    { "name": "Basic Bagpipe",             "family": "bagpipe",  "aliases": [ "Bagpipe", "Bagpipes" ] },
+    { "name": "Basic Pibgorn",             "family": "pibgorn",  "aliases": [ "Pibgorn" ] },
+    { "name": "Basic Drum",                "family": "drum",     "aliases": [ "Drum", "Drums" ] },
+    { "name": "Basic Cowbell",             "family": "cowbell",  "aliases": [ "Cowbell" ] },
+    { "name": "Moor Cowbell",              "family": "cowbell",  "aliases": [] },
+    { "name": "Basic Fiddle",              "family": "fiddle",   "aliases": [] },
+    { "name": "Student's Fiddle",          "family": "fiddle",   "aliases": [ "Students Fiddle" ] },
+    { "name": "Traveller's Trusty Fiddle", "family": "fiddle",   "aliases": [ "Travellers Trusty Fiddle", "Trusty Fiddle" ] },
+    { "name": "Bardic Fiddle",             "family": "fiddle",   "aliases": [] },
+    { "name": "Lonely Mountain Fiddle",    "family": "fiddle",   "aliases": [] },
+    { "name": "Sprightly Fiddle",          "family": "fiddle",   "aliases": [] },
+    { "name": "Basic Bassoon",             "family": "bassoon",  "aliases": [] },
+    { "name": "Lonely Mountain Bassoon",   "family": "bassoon",  "aliases": [] },
+    { "name": "Brusque Bassoon",           "family": "bassoon",  "aliases": [] }
+  ],
+  "familyOnly": [ "Bassoon", "Fiddle", "Lute", "Harp" ],
+  "folderTags": {
+    "lute":    "Lute of Ages",
+    "fiddle":  "Traveller's Trusty Fiddle",
+    "ttf":     "Traveller's Trusty Fiddle",
+    "violin":  "Lonely Mountain Fiddle",
+    "flute":   "Basic Flute",
+    "bassoon": "Lonely Mountain Bassoon",
+    "harp":    "Basic Harp"
+  }
+}

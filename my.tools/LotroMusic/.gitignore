@@ -1,0 +1,4 @@
+# Local e2e settings (character name, hotkeys)
+Tests/e2e-config.json
+# Test output
+Tests/e2e-results.xml
