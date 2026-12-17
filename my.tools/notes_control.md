@@ -22,7 +22,7 @@
 
 A PowerShell module (`my.tools\LotroMusic`) to pick, queue, and hand off *.abc melodies to LOTRO from outside the game client. It builds on the same Music folder used by the "Jukebox Player" and "Songbook Index" scripts.
 
-- Status: **step 1 built** (emote injection, levels 0 to 3 of the e2e suite); every other public function is a stub until its build step lands
+- Status: **step 1 built and passing in game** (emote injection, levels 0 to 3 of the e2e suite); every other public function is a stub until its build step lands
 - Target: Powershell 7 (Windows Powershell 5.1 also loads it), Pester 5 or newer for tests
 
 ## Quick Start (Step 1)
@@ -200,10 +200,16 @@ Each test `/emote` carries a nonce, e.g. `/emote tunes up (e2e-7f3a)`, and passe
 
 ## Open Questions
 
-To confirm in game before building on them:
+Confirmed in game (2026-12-16, levels 0 to 3 all passing):
 
-  - Chat log file name/location, and whether emote lines include the character name (level 1 prints the file it found)
-  - Which text mode the client accepts: ScanCode, Unicode, or Paste (level 1 answers this)
+  - Chat log: `Documents\The Lord of the Rings Online\General_<yyyymmdd>_<n>.txt`, plain text with no BOM, a new file each session, lines like `[12/16 07:14:40 PM] <Character> tunes up (e2e-f40768)`
+  - The game can write one event twice (same timestamp, same text) when two filters on the logged tab both carry emotes; hand-typed emotes double too. Readers fold identical back-to-back lines
+  - All three text modes work: ScanCode (the default), Unicode, and Paste
+  - Read-back latency: about 3 to 4.5 seconds from send to chat log line
+  - Idle time must use the `GetTickCount` clock that `GetLastInputInfo` uses. On PowerShell 7, `Environment.TickCount` stops while the PC sleeps, and after a sleep the typing and idle guards were wrong by the whole time asleep (level 3 caught this)
+
+Still to confirm in game before building on them:
+
   - Whether Enter is safe to send while another game panel (e.g. the map) has focus
   - Whether /play accepts backslash paths and a part number, e.g. `/play juke.duet\<name> 2`
   - Instruments equip in the ranged slot for every class

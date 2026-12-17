@@ -57,6 +57,7 @@ namespace LotroMusic
         [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
         [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+        [DllImport("kernel32.dll")] static extern uint GetTickCount();
         [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool attach);
         [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO li);
         [DllImport("user32.dll")] static extern short VkKeyScan(char ch);
@@ -94,7 +95,10 @@ namespace LotroMusic
             LASTINPUTINFO li = new LASTINPUTINFO();
             li.cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO));
             if (!GetLastInputInfo(ref li)) return 0;
-            return unchecked((uint)Environment.TickCount - li.dwTime);
+            // dwTime is on the GetTickCount clock, which keeps counting through sleep.
+            // Not Environment.TickCount: on .NET Core it stops during sleep, so after
+            // the PC has slept the difference is off by the whole time asleep.
+            return unchecked(GetTickCount() - li.dwTime);
         }
 
         public static bool KeyVk(ushort vk, bool up)

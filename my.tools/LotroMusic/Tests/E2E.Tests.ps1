@@ -125,7 +125,13 @@ Describe 'Level 2 - repeated emotes' -Tag Level2, E2E {
             Send-LotroEmote -Text "$($e2e.emoteText) $i" -TextMode $mode -Verify $verifyBy -TimeoutSeconds $e2e.timeoutSeconds
         }
         $script:lines = if ($verifyBy -eq 'ChatLog') {
-            InModuleScope LotroMusic -Parameters @{ Mark = $mark } { @(Read-ChatLogSince -Mark $Mark).Line }
+            # The game can show one event twice (same timestamp, same text) when two chat
+            # filters on the logged tab both carry emotes; it does this for hand-typed
+            # emotes too. Fold those back into one line. A real double send lands at a
+            # different timestamp, because sends are at least minSecondsBetweenSends apart.
+            $raw = InModuleScope LotroMusic -Parameters @{ Mark = $mark } { @(Read-ChatLogSince -Mark $Mark).Line }
+            $prev = $null
+            @(foreach ($l in $raw) { if ($l -cne $prev) { $l }; $prev = $l })
         }
     }
 
@@ -137,7 +143,7 @@ Describe 'Level 2 - repeated emotes' -Tag Level2, E2E {
         if ($verifyBy -ne 'ChatLog') { Set-ItResult -Skipped -Because 'needs chat log verification'; return }
         $positions = foreach ($r in $script:results) {
             $hits = @(for ($i = 0; $i -lt $script:lines.Count; $i++) { if ($script:lines[$i] -like "*$($r.Nonce)*") { $i } })
-            $hits.Count | Should -Be 1 -Because "nonce $($r.Nonce) should appear once"
+            $hits.Count | Should -Be 1 -Because "nonce $($r.Nonce) should appear once (identical back-to-back echoes are already folded)"
             $hits[0]
         }
         $positions | Should -Be ($positions | Sort-Object)
