@@ -14,8 +14,14 @@
       "minSecondsBetweenSends": 2,
       "userInputQuietSeconds": 2,
       "idleStopMinutes": 10,
-      "allowList": [ "/play", "/playstart", "/emote", "/dance", "/wave", "/bow", "/cheer", "/clap", "/salute" ]
+      "_allowListComment": "Commands that may be sent. Any emote named in emotes.json is also allowed as a canned emote.",
+      "allowList": [ "/play", "/playstart", "/music", "/emote", "/dance", "/wave", "/bow", "/cheer", "/clap", "/salute" ]
     }
+  },
+  "music": {
+    "_comment": "Commands for Set-LotroMusicMode. The game writes no chat line when music mode starts or ends.",
+    "on": "/music",
+    "off": "/music off"
   },
   "instrumentHotkeys": {
     "_comment": "Optional: hotbar keys the player assigned to each instrument, e.g. \"Lute of Ages\": \"Ctrl+1\". Used only in Keystrokes mode."

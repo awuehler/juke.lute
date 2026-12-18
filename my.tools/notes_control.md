@@ -22,7 +22,7 @@
 
 A PowerShell module (`my.tools\LotroMusic`) to pick, queue, and hand off *.abc melodies to LOTRO from outside the game client. It builds on the same Music folder used by the "Jukebox Player" and "Songbook Index" scripts.
 
-- Status: **step 1 built and passing in game** (emote injection, levels 0 to 3 of the e2e suite); every other public function is a stub until its build step lands
+- Status: **step 1 built and passing in game** (emote injection, emote list, long emotes, music mode; levels 0 to 5 of the e2e suite); every other public function is a stub until its build step lands
 - Target: Powershell 7 (Windows Powershell 5.1 also loads it), Pester 5 or newer for tests
 
 ## Quick Start (Step 1)
@@ -49,7 +49,19 @@ End to end tests (offline tests first, then levels 0 to 3 against the running cl
   - Level 1 tries all three text modes (ScanCode, Unicode, Paste) and saves the first that works to `Tests\e2e-state.json` for later levels
   - A `Typing` pre-flight runs first: a small scratch window takes focus for a few seconds while text is typed into it
   - Level 3 asks you to tap Shift, then opens a small focus-stealing window mid-send to prove no keys leak; clear the game's chat box when it asks
+  - Levels 4 and 5 ask questions at the console, so they only run when asked for: `Invoke-LotroE2E -Level 4,5`
   - Offline tests only: `Invoke-Pester .\my.tools\LotroMusic\Tests -Tag Offline`
+
+Emotes and music mode (with keystroke sending on):
+
+    PS> Get-LotroEmote dance*                        # names from the in-game list, with scan results
+    PS> Get-LotroEmote dance* -Scan                  # try each one in game: Available, Locked, Unknown, Busy
+    PS> Get-LotroEmote | Where-Object Status -eq Available
+    PS> Measure-LotroEmote dance                     # press Enter when it ends, L + Enter when it starts over
+    PS> Measure-LotroEmote 'dance*' -SaveToModule    # time every dance; writes emote-durations.json
+    PS> Send-LotroEmote dance_jig -Verify ChatLog -Wait
+    PS> Set-LotroMusicMode On                        # instrument must be equipped
+    PS> Set-LotroMusicMode Off
 
 ## Ground Rules
 
@@ -57,7 +69,7 @@ The LOTRO terms of service forbid 3rd party programs that play the game on behal
 
   - Default delivery is the clipboard (player pastes the command)
   - Keystroke injection is opt-in, for attended use only, one command per action
-  - A small allow-list of commands (emotes, /play, /playstart) is all that may be sent
+  - A small allow-list of commands (/play, /playstart, /music, /emote, a few emotes) plus the emote names in emotes.json is all that may be sent
   - Nothing runs unattended (idle input check; no timers that fire commands on their own)
 
 ## Architecture
@@ -128,8 +140,8 @@ Every send first runs the instrument check.
     - A client restored from minimized gets a longer settle delay first, since any letter that lands before the chat box opens is a game keybind
   - Guards
     - Check the foreground window before every key; abort if focus moved
-    - Refuse to send if the player pressed a key within the last 2 seconds
-    - Allow-list of commands only; at least 2 seconds between sends; nothing after 10 minutes idle
+    - Refuse to send while the player is typing (any key held in the last 2 seconds); moving the mouse does not count, but any input, mouse included, keeps the idle stop away
+    - Allow-list of commands (plus the emote names in emotes.json) only; at least 2 seconds between sends; nothing after 10 minutes idle
     - If LOTRO runs elevated, the script must run elevated too (UIPI)
 
 Verification sources (proof the game received the command):
@@ -168,10 +180,12 @@ Each test `/emote` carries a nonce, e.g. `/emote tunes up (e2e-7f3a)`, and passe
 | 1 Emote | One nonce /emote round trip per text mode | Keys arrive and can be read back; picks the text mode |
 | 2 Repeat | Five emotes, unique nonces | Pacing, no drops or doubles, latency numbers |
 | 3 Interference | Send while typing / chat box open | Guards hold, no stray keys |
-| 4 Instrument | Hotbar key for an instrument, then plugin status | Equip by keystroke |
-| 5 Play | `/play _e2e\scale-<family>` (10 second fixture) | Play path, start and end detection |
-| 6 Queue | 3 song playlist across 2 instruments | Queue + instrument check + log together |
-| 7 Recovery | Alt-tab mid-test, client closed | Clean abort and clear error |
+| 4 Emotes | Scan a sample (wave, bow, jump, dance); send a locked one; time the long emote; send a second emote mid-dance | Replies are classified; a locked emote is not reported as delivered; play time and interrupt behavior recorded |
+| 5 Music mode | `/music off`, `/music`, `/music off`, with the player confirming each | Enter and leave music mode; never left on after a failure |
+| 6 Instrument | Hotbar key for an instrument, then plugin status | Equip by keystroke |
+| 7 Play | `/play _e2e\scale-<family>` (10 second fixture) | Play path, start and end detection |
+| 8 Queue | 3 song playlist across 2 instruments | Queue + instrument check + log together |
+| 9 Recovery | Alt-tab mid-test, client closed | Clean abort and clear error |
 
   - Fixtures live in `LotroMusic\Tests\Fixtures\_e2e` and are copied into `Music\_e2e` by the test setup
   - Run tests in a quiet spot in game; /emote text is visible to nearby players
@@ -184,6 +198,8 @@ Each test `/emote` carries a nonce, e.g. `/emote tunes up (e2e-7f3a)`, and passe
       LotroMusic.psd1 / LotroMusic.psm1
       config.json           default paths and delivery mode (overridable)
       instruments.json      item name variants and families
+      emotes.json           in-game emote names, long emotes, chat reply patterns
+      emote-durations.json  measured emote play times (shared game data)
       Public\               exported commands (one file each)
       Private\              helpers (abc parsing, window/input, bridge files)
       Plugin\               MusicBridge Lua plugin (step 5)
@@ -191,11 +207,11 @@ Each test `/emote` carries a nonce, e.g. `/emote tunes up (e2e-7f3a)`, and passe
 
 ## Build Order
 
-  1. Emote injection with test levels 0 to 3 (window, input, chat log read back)
+  1. Emote injection with test levels 0 to 3 (window, input, chat log read back); then the emote list, long emotes, and music mode, levels 4 and 5
   2. Library index with parts and instruments, plus search
-  3. Playlists, delivery (clipboard and keystrokes), instrument check; test levels 4 and 5
-  4. Session log and chat log watching; test level 6
-  5. MusicBridge plugin (equip buttons, next song, status); test level 7
+  3. Playlists, delivery (clipboard and keystrokes), instrument check; test levels 6 and 7
+  4. Session log and chat log watching; test level 8
+  5. MusicBridge plugin (equip buttons, next song, status); test level 9
   6. Band helpers
 
 ## Open Questions
@@ -208,7 +224,16 @@ Confirmed in game (2026-12-16, levels 0 to 3 all passing):
   - Read-back latency: about 3 to 4.5 seconds from send to chat log line
   - Idle time must use the `GetTickCount` clock that `GetLastInputInfo` uses. On PowerShell 7, `Environment.TickCount` stops while the PC sleeps, and after a sleep the typing and idle guards were wrong by the whole time asleep (level 3 caught this)
 
+  - Emote replies in the chat log: `You wave to everyone.` (works), `You are not able to use the jump emote... yet...` (locked), `Unknown Command`, `You are too busy to do that right now.`; a locked reply also starts with "You", so refusals are checked first
+  - There is no slash command that lists emotes; the list is the Collections > Emotes panel, copied into `LotroMusic\emotes.json` (names use letters, digits, and underscores, e.g. `dance_elf2`)
+  - Without an instrument equipped, `/music` writes `You can't play music without an equipped instrument.`; no other music mode line was seen in the log
+  - A song start is logged as `You begin playing "<Title> (m:ss)."` (useful for watching playback, step 4)
+  - Levels 4 and 5 (2026-12-17): `/dance` loops until something else happens (timed at about 6.5 s before the player stopped watching); `/wave` in the middle of it plays and cuts the dance short (no busy reply); `/jump` is locked on the test character; `/music` and `/music off` enter and leave music mode and write no chat line, so only the player can confirm them
+  - `/music` toggles (a second `/music` leaves music mode), so `Set-LotroMusicMode On` sends `/music off` first; `/music` does not equip an instrument from the bags
+
 Still to confirm in game before building on them:
+
+  - How long the other long emotes play: `Measure-LotroEmote 'dance*' -Repeat 2 -SaveToModule` times every dance and writes `LotroMusic\emote-durations.json` (shared game data, committed)
 
   - Whether Enter is safe to send while another game panel (e.g. the map) has focus
   - Whether /play accepts backslash paths and a part number, e.g. `/play juke.duet\<name> 2`

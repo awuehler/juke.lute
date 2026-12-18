@@ -11,6 +11,20 @@ BeforeAll {
 
 AfterAll { Remove-LotroMusicAfterTest }
 
+Describe 'Chat echo folding' -Tag Offline {
+    It '<Why>' -ForEach @(
+        @{ Why = 'folds a same-second echo'; Expect = 1; Lines = @('[12/17 08:20:12 PM] Tunesmith tunes up 3 (e2e-17b008)', '[12/17 08:20:12 PM] Tunesmith tunes up 3 (e2e-17b008)') }
+        @{ Why = 'folds an echo that crossed a second'; Expect = 1; Lines = @('[12/17 08:20:16 PM] Tunesmith tunes up 4 (e2e-8bcc15)', '[12/17 08:20:17 PM] Tunesmith tunes up 4 (e2e-8bcc15)') }
+        @{ Why = 'keeps a real repeat two seconds later'; Expect = 2; Lines = @('[12/17 08:21:46 PM] You bow.', '[12/17 08:21:48 PM] You bow.') }
+        @{ Why = 'keeps different lines'; Expect = 2; Lines = @('[12/17 08:21:46 PM] You bow.', '[12/17 08:21:46 PM] You cheer.') }
+        @{ Why = 'folds a doubled continuation line'; Expect = 1; Lines = @('Moving Them Off', 'Moving Them Off') }
+    ) {
+        InModuleScope LotroMusic -Parameters @{ Lines = $Lines; Expect = $Expect } {
+            @(Remove-ChatEcho -Lines $Lines).Count | Should -Be $Expect
+        }
+    }
+}
+
 Describe 'Chat log reading' -Tag Offline {
     BeforeEach {
         $dir = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))

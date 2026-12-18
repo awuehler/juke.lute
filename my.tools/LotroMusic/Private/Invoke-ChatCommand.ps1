@@ -32,7 +32,7 @@ function Invoke-ChatCommand {
             "To allow it always: set delivery.keystrokes.enabled to true in $env:APPDATA\LotroMusic\config.json.")
     }
 
-    Assert-ChatCommandAllowed -Command $Command -AllowList $cfg.allowList
+    Assert-ChatCommandAllowed -Command $Command -AllowList (Get-ChatAllowList)
     Initialize-LotroNative
     if (-not $Window) { $Window = Find-LotroWindow }
 
@@ -48,7 +48,13 @@ function Invoke-ChatCommand {
     try {
         $wasMinimized = $native::IsMinimized($target)
         if (-not $native::ForceForeground($target, 1500)) {
-            throw 'Could not bring the LOTRO window to the front.'
+            # Windows sometimes refuses right after the player switched windows; try once more.
+            Start-Sleep -Milliseconds 1000
+            if (-not $native::ForceForeground($target, 1500)) {
+                $fg = $native::GetForegroundWindow()
+                $owner = Get-Process -Id ($native::WindowProcessId($fg)) -ErrorAction SilentlyContinue
+                throw "Could not bring the LOTRO window to the front (Windows kept '$($owner.ProcessName)' in front). Nothing was typed."
+            }
         }
         # A client restoring from minimized may not take keys at once; any
         # letter that lands before the chat box opens is a game keybind.

@@ -4,6 +4,9 @@
   "verify": "ChatLog",
   "emotes": [ "/wave", "/bow", "/cheer", "/clap", "/salute" ],
   "emoteText": "tunes up",
+  "scanSample": [ "wave", "bow", "jump" ],
+  "longEmote": "dance",
+  "interruptEmote": "wave",
   "timeoutSeconds": 10,
   "instrumentHotkeys": {
     "Lute of Ages": "Ctrl+1",

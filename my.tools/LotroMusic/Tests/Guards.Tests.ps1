@@ -53,8 +53,31 @@ Describe 'Wait-InputQuiet' -Tag Offline {
     It 'refuses while the player keeps typing' {
         InModuleScope LotroMusic {
             Mock Get-InputIdleMs { 0 }
+            Mock Get-KeyboardActive { $true }
             $script:LastOwnInputAt = [datetime]::MinValue
             { Wait-InputQuiet -QuietSeconds 2 -TimeoutSeconds 1 } | Should -Throw '*kept typing*'
+        }
+    }
+
+    It 'does not treat mouse movement as typing' {
+        InModuleScope LotroMusic {
+            # Input every moment (the mouse), but no key held down.
+            Mock Get-InputIdleMs { 0 }
+            Mock Get-KeyboardActive { $false }
+            $script:LastOwnInputAt = [datetime]::MinValue
+            { Wait-InputQuiet -QuietSeconds 0.3 -TimeoutSeconds 2 } | Should -Not -Throw
+        }
+    }
+
+    It 'waits for the keyboard to go quiet, then sends' {
+        InModuleScope LotroMusic {
+            Mock Get-InputIdleMs { 0 }
+            $script:keyUntil = (Get-Date).AddMilliseconds(500)
+            Mock Get-KeyboardActive { (Get-Date) -lt $script:keyUntil }
+            $script:LastOwnInputAt = [datetime]::MinValue
+            $t = [Diagnostics.Stopwatch]::StartNew()
+            { Wait-InputQuiet -QuietSeconds 0.3 -TimeoutSeconds 3 } | Should -Not -Throw
+            $t.Elapsed.TotalSeconds | Should -BeGreaterOrEqual 0.75
         }
     }
 
@@ -148,6 +171,6 @@ Describe 'Send-LotroEmote command building' -Tag Offline {
     }
 
     It 'rejects emote names that are not plain words' {
-        { Send-LotroEmote 'wave; /quit' -WhatIf } | Should -Throw '*letters only*'
+        { Send-LotroEmote 'wave; /quit' -WhatIf } | Should -Throw '*letters, digits, and underscores*'
     }
 }

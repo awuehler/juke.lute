@@ -60,6 +60,8 @@ namespace LotroMusic
         [DllImport("kernel32.dll")] static extern uint GetTickCount();
         [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool attach);
         [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO li);
+        [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
+        [DllImport("user32.dll")] static extern void SwitchToThisWindow(IntPtr h, bool altTab);
         [DllImport("user32.dll")] static extern short VkKeyScan(char ch);
         [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint mapType);
 
@@ -101,6 +103,17 @@ namespace LotroMusic
             return unchecked(GetTickCount() - li.dwTime);
         }
 
+        // True while any keyboard key is held down (mouse buttons, VK 1-6, are
+        // not counted). GetLastInputInfo cannot tell keys from mouse moves.
+        public static bool AnyKeyDown()
+        {
+            for (int vk = 0x08; vk <= 0xFE; vk++)
+            {
+                if ((GetAsyncKeyState(vk) & 0x8000) != 0) return true;
+            }
+            return false;
+        }
+
         public static bool KeyVk(ushort vk, bool up)
         {
             return Send(Key(vk, 0, up ? KEYEVENTF_KEYUP : 0));
@@ -132,14 +145,17 @@ namespace LotroMusic
             if (GetForegroundWindow() == h) return true;
             if (IsIconic(h)) ShowWindow(h, 9);
 
-            for (int attempt = 0; attempt < 2; attempt++)
+            // 1: attach to the foreground thread; 2: also tap Alt (lifts the
+            // foreground lock); 3: SwitchToThisWindow, as Alt+Tab does.
+            for (int attempt = 0; attempt < 3; attempt++)
             {
                 IntPtr fg = GetForegroundWindow();
                 uint ignored;
                 uint fgThread = GetWindowThreadProcessId(fg, out ignored);
                 uint me = GetCurrentThreadId();
                 bool attached = fgThread != 0 && fgThread != me && AttachThreadInput(me, fgThread, true);
-                if (attempt == 1) { KeyVk(0x12, false); KeyVk(0x12, true); }
+                if (attempt >= 1) { KeyVk(0x12, false); KeyVk(0x12, true); }
+                if (attempt == 2) SwitchToThisWindow(h, true);
                 BringWindowToTop(h);
                 SetForegroundWindow(h);
                 if (attached) AttachThreadInput(me, fgThread, false);

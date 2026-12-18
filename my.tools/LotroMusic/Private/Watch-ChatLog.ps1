@@ -106,6 +106,39 @@ function Read-ChatLogSince {
 
 <#
 .SYNOPSIS
+    Fold the game's echoes back into one line.
+
+.DESCRIPTION
+    The game can log one event twice when two filters on the logged chat tab
+    both carry it (hand-typed emotes double too). The copies have the same
+    text, and their timestamps are the same or one second apart (seen:
+    08:20:16 and 08:20:17). Sends are at least two seconds apart, so a real
+    second send is never folded away.
+#>
+function Remove-ChatEcho {
+    param ([AllowEmptyCollection()][string[]]$Lines, [int]$MaxGapSeconds = 1)
+
+    $prevBody = $null
+    $prevTime = $null
+    foreach ($l in $Lines) {
+        $time = $null
+        $body = $l
+        if ($l -match '^\[(?<t>[^\]]+)\]\s*(?<b>.*)$') {
+            $body = $Matches.b
+            $parsed = [datetime]::MinValue
+            if ([datetime]::TryParseExact($Matches.t, 'MM/dd hh:mm:ss tt', [Globalization.CultureInfo]::InvariantCulture, 'None', [ref]$parsed)) { $time = $parsed }
+        }
+        $echo = $null -ne $prevBody -and $body -ceq $prevBody -and (
+            ($null -eq $time -and $null -eq $prevTime) -or
+            ($null -ne $time -and $null -ne $prevTime -and [Math]::Abs(($time - $prevTime).TotalSeconds) -le $MaxGapSeconds))
+        if (-not $echo) { $l }
+        $prevBody = $body
+        $prevTime = $time
+    }
+}
+
+<#
+.SYNOPSIS
     Tail the chat log file and wait for a line matching a pattern (e.g. an e2e nonce).
 
 .OUTPUTS

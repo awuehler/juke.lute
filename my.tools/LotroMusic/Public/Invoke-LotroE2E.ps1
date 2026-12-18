@@ -12,7 +12,9 @@
     on chat logging for a chat tab that shows emotes.
 
 .PARAMETER MaxLevel
-    Highest level to run (0-7). Default 3, the levels built in step 1.
+    Highest level to run (0-9). Default 3: the hands-off levels. Levels 4
+    (emote list, long emotes) and 5 (music mode) ask you questions, so run
+    them on purpose, e.g. -Level 4,5 or -MaxLevel 5.
 
 .PARAMETER Level
     Run only these levels (offline tests always run first).
@@ -32,8 +34,8 @@
 function Invoke-LotroE2E {
     [CmdletBinding()]
     param (
-        [ValidateRange(0, 7)][int]$MaxLevel = 3,
-        [ValidateRange(0, 7)][int[]]$Level,
+        [ValidateRange(0, 9)][int]$MaxLevel = 3,
+        [ValidateRange(0, 9)][int[]]$Level,
         [string]$OutputPath,
         [switch]$Force,
         [ValidateSet('Normal', 'Detailed', 'Diagnostic')][string]$Verbosity = 'Detailed'

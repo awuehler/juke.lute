@@ -1,15 +1,17 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0.0' }
 <#
 .SYNOPSIS
-    End-to-end levels 0-7 against a live, attended LOTRO client.
+    End-to-end levels 0-9 against a live, attended LOTRO client.
     Run through Invoke-LotroE2E (which enforces level order and switches
     keystroke sending on only for the run):
         Invoke-LotroE2E              # offline tests + levels 0-3
-        Invoke-LotroE2E -Level 1     # offline tests + level 1 only
+        Invoke-LotroE2E -Level 4,5   # offline tests + emotes and music mode
 
 .NOTES
-    Levels 0-3 are built (step 1); 4-7 are marked -Skip until their build
-    steps land (see my.tools\notes_control.md, "End To End Tests").
+    Levels 0-5 are built (step 1 and its emote/music extension); 6-9 are
+    marked -Skip until their build steps land (see
+    my.tools\notes_control.md, "End To End Tests"). Levels 4 and 5 ask
+    you questions at the console.
 
     Copy e2e-config.example.json to e2e-config.json (git-ignored) to change
     the emote text, emotes, timeouts, or verification ("ChatLog" or
@@ -125,13 +127,9 @@ Describe 'Level 2 - repeated emotes' -Tag Level2, E2E {
             Send-LotroEmote -Text "$($e2e.emoteText) $i" -TextMode $mode -Verify $verifyBy -TimeoutSeconds $e2e.timeoutSeconds
         }
         $script:lines = if ($verifyBy -eq 'ChatLog') {
-            # The game can show one event twice (same timestamp, same text) when two chat
-            # filters on the logged tab both carry emotes; it does this for hand-typed
-            # emotes too. Fold those back into one line. A real double send lands at a
-            # different timestamp, because sends are at least minSecondsBetweenSends apart.
-            $raw = InModuleScope LotroMusic -Parameters @{ Mark = $mark } { @(Read-ChatLogSince -Mark $Mark).Line }
-            $prev = $null
-            @(foreach ($l in $raw) { if ($l -cne $prev) { $l }; $prev = $l })
+            # The game can log one event twice, up to a second apart; fold those
+            # echoes (see Remove-ChatEcho). A real double send is 2+ seconds apart.
+            InModuleScope LotroMusic -Parameters @{ Mark = $mark } { @(Remove-ChatEcho -Lines @(Read-ChatLogSince -Mark $Mark).Line) }
         }
     }
 
@@ -171,13 +169,28 @@ Describe 'Level 3 - interference guards' -Tag Level3, E2E {
             $start = Get-Date
             $deadline = $start.AddSeconds(10)
             while ((Get-Date) -lt $deadline) {
-                $s = Update-HumanInput
-                if ($s.LastHumanInput -gt $start.AddMilliseconds(300)) { return $true }
-                Start-Sleep -Milliseconds 100
+                # The typing guard counts keys held down, not mouse moves.
+                if (Get-KeyboardActive) { return $true }
+                Start-Sleep -Milliseconds 20
             }
             $false
         }
-        $seen | Should -BeTrue -Because 'GetLastInputInfo should report the Shift taps'
+        $seen | Should -BeTrue -Because 'the typing guard (GetAsyncKeyState) should see the Shift taps'
+
+        # The next test sends keys, which the guard holds back while keys are
+        # still being pressed: tell the player to stop and wait for quiet.
+        Write-Host '    >>> Got it. Stop tapping now; hands off the keyboard.' -ForegroundColor Yellow
+        $quiet = InModuleScope LotroMusic {
+            $deadline = (Get-Date).AddSeconds(20)
+            $quietSince = Get-Date
+            while ((Get-Date) -lt $deadline) {
+                if (Get-KeyboardActive) { $quietSince = Get-Date }
+                if (((Get-Date) - $quietSince).TotalSeconds -ge 3) { return $true }
+                Start-Sleep -Milliseconds 20
+            }
+            $false
+        }
+        $quiet | Should -BeTrue -Because 'the keyboard should go quiet once the player stops tapping'
     }
 
     It 'stops typing, leaks no keys, and sends nothing when focus leaves the client' {
@@ -248,24 +261,100 @@ Describe 'Level 3 - interference guards' -Tag Level3, E2E {
     }
 }
 
-Describe 'Level 4 - instrument equip' -Tag Level4, E2E {
+Describe 'Level 4 - emote list and long emotes' -Tag Level4, E2E {
+    BeforeAll {
+        $sample = if ($e2e.scanSample) { @($e2e.scanSample) } else { @('wave', 'bow', 'jump') }
+        $longEmote = if ($e2e.longEmote) { $e2e.longEmote } else { 'dance' }
+        $interruptEmote = if ($e2e.interruptEmote) { $e2e.interruptEmote } else { 'wave' }
+        $mode = Get-E2ETextMode
+    }
+
+    It 'scans a sample of emotes and classifies every reply' {
+        if ($verifyBy -ne 'ChatLog') { Set-ItResult -Skipped -Because 'needs chat log verification'; return }
+        $script:scan = @(Get-LotroEmote -Name $sample -Scan -Force -TextMode $mode)
+        foreach ($s in $script:scan) { Write-Host ("    {0,-12} {1,-10} {2}" -f $s.Name, $s.Status, $s.Reply) }
+        Save-E2EState @{ emoteScan = @($script:scan | ForEach-Object { "$($_.Name)=$($_.Status)" }) }
+        $script:scan | Where-Object Status -eq 'NoReply' | ForEach-Object Name | Should -BeNullOrEmpty -Because 'every emote should get a reply the module recognizes'
+        ($script:scan | Where-Object Name -eq 'wave').Status | Should -Be 'Available'
+    }
+
+    It 'does not report a locked emote as delivered' {
+        if ($verifyBy -ne 'ChatLog') { Set-ItResult -Skipped -Because 'needs chat log verification'; return }
+        $locked = $script:scan | Where-Object Status -eq 'Locked' | Select-Object -First 1
+        if (-not $locked) { Set-ItResult -Inconclusive -Because "no locked emote in the sample ($($sample -join ', ')); add one to scanSample"; return }
+        $r = Send-LotroEmote $locked.Name -TextMode $mode -Verify ChatLog -TimeoutSeconds $e2e.timeoutSeconds
+        $r.Verified | Should -BeFalse
+        $r.Status | Should -Be 'Locked'
+    }
+
+    It 'times the long emote with the player watching' {
+        Write-Host "    >>> /$longEmote will play. Watch your character and press Enter here when it stops (L + Enter if it loops)." -ForegroundColor Yellow
+        $m = Measure-LotroEmote $longEmote -TextMode $mode -TimeoutSeconds $e2e.timeoutSeconds
+        Write-Host "    $longEmote : $($m.Seconds) s, loops: $($m.Loops)"
+        Save-E2EState @{ longEmote = $longEmote; longEmoteSeconds = $m.Seconds; longEmoteLoops = $m.Loops }
+        $m.Seconds | Should -BeGreaterThan 0
+    }
+
+    It 'records what a second emote does in the middle of a long one' {
+        $first = Send-LotroEmote $longEmote -TextMode $mode -Verify $verifyBy -TimeoutSeconds $e2e.timeoutSeconds
+        $first.Verified | Should -BeTrue
+        Start-Sleep -Seconds 2
+        $second = Send-LotroEmote $interruptEmote -TextMode $mode -Verify $verifyBy -TimeoutSeconds $e2e.timeoutSeconds
+        $cut = (Read-Host "    >>> Did /$interruptEmote cut /$longEmote short? (y/n)") -match '^\s*y'
+        Write-Host "    /$interruptEmote during /$longEmote : $($second.Status); cut short: $cut"
+        Save-E2EState @{ interruptStatus = $second.Status; interruptCutsLong = $cut }
+        $second.Status | Should -BeIn @('Available', 'Busy') -Because 'the game either plays the second emote or says it is busy'
+    }
+}
+
+Describe 'Level 5 - music mode' -Tag Level5, E2E {
+    BeforeAll {
+        $mode = Get-E2ETextMode
+        $script:musicOn = $false
+        Write-Host '    >>> Equip an instrument in the ranged slot, close the chat box, then press Enter here.' -ForegroundColor Yellow
+        Read-Host '       ' | Out-Null
+    }
+
+    AfterAll {
+        # Never leave the character in music mode, even after a failure.
+        if ($script:musicOn) { try { Set-LotroMusicMode Off -Verify None -TextMode $mode | Out-Null } catch { Write-Warning "Could not leave music mode: $_" } }
+    }
+
+    It 'starts from a known state (leaves music mode first)' {
+        Set-LotroMusicMode Off -Verify None -TextMode $mode | Out-Null
+    }
+
+    It '/music enters music mode' {
+        $script:musicOn = $true
+        $r = Set-LotroMusicMode On -Verify Manual -TextMode $mode
+        $r.Confirmed | Should -BeTrue -Because 'the character should hold the instrument in music mode'
+    }
+
+    It '/music off leaves music mode' {
+        $r = Set-LotroMusicMode Off -Verify Manual -TextMode $mode
+        $r.Confirmed | Should -BeTrue -Because 'the character should put the instrument away'
+        $script:musicOn = $false
+    }
+}
+
+Describe 'Level 6 - instrument equip' -Tag Level6, E2E {
     It 'hotbar key equips the configured instrument (confirmed by bridge status)' -Skip {
     }
 }
 
-Describe 'Level 5 - play' -Tag Level5, E2E {
+Describe 'Level 7 - play' -Tag Level7, E2E {
     It '/play _e2e\scale-<family> starts and ends on time' -Skip {
     }
     It 'plays the matching part of the duet fixture' -Skip {
     }
 }
 
-Describe 'Level 6 - queue' -Tag Level6, E2E {
+Describe 'Level 8 - queue' -Tag Level8, E2E {
     It 'plays a 3 song, 2 instrument playlist and logs it' -Skip {
     }
 }
 
-Describe 'Level 7 - recovery' -Tag Level7, E2E {
+Describe 'Level 9 - recovery' -Tag Level9, E2E {
     It 'alt-tab mid test aborts cleanly' -Skip {
     }
     It 'client closed mid test reports a clear error' -Skip {
