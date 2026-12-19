@@ -245,6 +245,20 @@ Describe 'Measure-LotroEmote' -Tag Offline {
         }
     }
 
+    It 'reports S (skip) as Skipped and saves nothing' {
+        InModuleScope LotroMusic -Parameters @{ CacheDir = (Join-Path $TestDrive 'skip') } {
+            Mock Get-LotroPaths { [pscustomobject]@{ CachePath = $CacheDir } }
+            Mock Get-LotroEmote { }
+            Mock Send-LotroEmote { [pscustomobject]@{ Verified = $true; Status = 'Available'; SentAt = Get-Date; Evidence = 'You dance.' } }
+            Mock Read-Host { 's' }
+            Mock Write-Host { }
+            $m = Measure-LotroEmote dance
+            $m.Skipped | Should -BeTrue
+            $m.Seconds | Should -BeNullOrEmpty
+            (Get-EmoteCache).durations.PSObject.Properties['dance'] | Should -BeNullOrEmpty
+        }
+    }
+
     It 'Read-TimedAnswer is plain Read-Host without a limit' {
         InModuleScope LotroMusic {
             Mock Read-Host { 'L' }

@@ -8,7 +8,8 @@
     from the player watching it. For each emote:
         Enter        the animation ended (a one-shot emote)
         L + Enter    it started over (a looping emote; the time is one cycle)
-        S + Enter    skip it (it did not play, or you missed it)
+        S + Enter    skip it (it did not play, or you missed it); reported
+                     with Skipped true and nothing saved
 
     The dances already have play rules in emotes.json (cycle length, and
     whether they loop until interrupted or stop by themselves after 200
@@ -93,6 +94,7 @@ function Measure-LotroEmote {
         $samples = @()
         $loops = $false
         $capped = $false
+        $skipped = $false
         for ($i = 1; $i -le $Repeat; $i++) {
             $r = Send-LotroEmote $n @sendArgs
             if (-not $r.Verified) {
@@ -103,9 +105,14 @@ function Measure-LotroEmote {
             $answer = Read-TimedAnswer "  $label playing" -Seconds $MaxSeconds
             $seconds = ((Get-Date) - $r.SentAt).TotalSeconds
             if ($null -eq $answer) { $capped = $true; $samples += [double]$MaxSeconds; continue }
-            if ($answer -match '^\s*s') { $samples = @(); break }
+            if ($answer -match '^\s*s') { $samples = @(); $skipped = $true; break }
             if ($answer -match '^\s*l') { $loops = $true }
             $samples += $seconds
+        }
+        if ($skipped) {
+            # Report the skip, so a caller can tell it from an emote that did not play.
+            [pscustomobject]@{ PSTypeName = 'LotroMusic.EmoteDuration'; Name = $n; Seconds = $null; Loops = $false; Samples = 0; Capped = $false; Skipped = $true; Evidence = $r.Evidence }
+            continue
         }
         if (-not $samples.Count) { continue }
 
@@ -127,6 +134,7 @@ function Measure-LotroEmote {
             Loops      = $loops
             Samples    = $samples.Count
             Capped     = $capped
+            Skipped    = $false
             Evidence   = $r.Evidence
         }
     }

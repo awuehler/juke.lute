@@ -6,7 +6,7 @@
 .NOTES
     The bindings live in the user config (%APPDATA%\LotroMusic\config.json):
         "quickslots": [
-            { "key": "Ctrl+6", "label": "Bow",  "kind": "other" },
+            { "key": "Ctrl+6", "label": "Bow",  "kind": "other", "cooldownSeconds": 20 },
             { "key": "Ctrl+7", "label": "Lute", "kind": "instrument" }
         ]
     kind "instrument" equips an instrument; kind "other" is a ranged item
@@ -26,6 +26,7 @@ $script:ScanByKeyName = @{
     'F7' = 0x41; 'F8' = 0x42; 'F9' = 0x43; 'F10' = 0x44; 'F11' = 0x57; 'F12' = 0x58
 }
 $script:ScanByModifier = @{ 'CTRL' = 0x1D; 'SHIFT' = 0x2A; 'ALT' = 0x38 }
+$script:QuickslotPressedAt = @{}
 
 <#
 .SYNOPSIS
@@ -77,6 +78,7 @@ function Get-LotroQuickslot {
             Label = if ($s.label) { "$($s.label)" } else { "$($s.key)" }
             Kind  = $kind
             Item  = $s.item
+            CooldownSeconds = if ($s.cooldownSeconds) { [double]$s.cooldownSeconds } else { 0 }
         }
     }
 }
@@ -114,6 +116,23 @@ function Resolve-LotroQuickslot {
     if (-not $hit.Count) { throw "No quickslot is labelled or bound to '$Name'. Set up: $(($slots | ForEach-Object { "$($_.Label) ($($_.Key))" }) -join ', ')." }
     if ($hit.Count -gt 1) { throw "Several quickslots are labelled '$Name' ($(($hit | ForEach-Object Key) -join ', ')); use the key instead, or give them different labels." }
     $hit[0]
+}
+
+<#
+.SYNOPSIS
+    Wait until a quickslot's own cooldownSeconds have passed since this
+    session last pressed it (the game refuses an item swap sooner).
+#>
+function Wait-QuickslotCooldown {
+    param ([Parameter(Mandatory)][psobject]$Slot)
+    if (-not $Slot.CooldownSeconds) { return }
+    $last = $script:QuickslotPressedAt[$Slot.Key]
+    if (-not $last) { return }
+    $left = $last.AddSeconds($Slot.CooldownSeconds) - (Get-Date)
+    if ($left.TotalMilliseconds -gt 0) {
+        Write-Host ("  $($Slot.Label) ($($Slot.Key)): waiting {0:N0} s for its item cooldown." -f $left.TotalSeconds)
+        Start-Sleep -Milliseconds ([int]$left.TotalMilliseconds)
+    }
 }
 
 <#

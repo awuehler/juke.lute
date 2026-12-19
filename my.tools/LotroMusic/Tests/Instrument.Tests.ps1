@@ -197,6 +197,69 @@ Describe 'Set-LotroInstrument' -Tag Offline {
         }
     }
 
+    It 'presses again after "Cooldown timer not expired", then succeeds' {
+        InModuleScope LotroMusic -Parameters @{ Config = $config } {
+            Mock Get-LotroConfig { $Config }
+            Mock Find-LotroWindow { [pscustomobject]@{ Handle = [IntPtr]1; ProcessId = 1 } }
+            Mock Get-ChatLogMark { [pscustomobject]@{ Time = Get-Date } }
+            Mock Start-Sleep { }
+            Mock Write-Host { }
+            $script:presses = 0
+            Mock Invoke-LotroHotkey { $script:presses++; [pscustomobject]@{ Key = $Key; SentAt = Get-Date } }
+            Mock Read-ChatLogSince { if ($script:presses -eq 1) { [pscustomobject]@{ Line = '[12/19 01:32:33 PM] Cooldown timer not expired.' } } }
+            Mock Set-LotroMusicMode { if ($Mode -eq 'On' -and $script:presses -lt 2) { throw 'No instrument equipped: x' } }
+            $r = Set-LotroInstrument Lute -SettleMs 0
+            $r.Ok | Should -BeTrue
+            $r.Attempts | Should -Be 2
+            $r.CooldownSeen | Should -BeTrue
+            Should -Invoke Start-Sleep -ParameterFilter { $Seconds -eq 10 } -Times 1 -Exactly
+        }
+    }
+
+    It 'gives up after maxTries and says the cooldown is why' {
+        InModuleScope LotroMusic -Parameters @{ Config = $config } {
+            Mock Get-LotroConfig { $Config }
+            Mock Find-LotroWindow { [pscustomobject]@{ Handle = [IntPtr]1; ProcessId = 1 } }
+            Mock Get-ChatLogMark { [pscustomobject]@{ Time = Get-Date } }
+            Mock Start-Sleep { }
+            Mock Write-Host { }
+            Mock Invoke-LotroHotkey { [pscustomobject]@{ Key = $Key; SentAt = Get-Date } }
+            Mock Read-ChatLogSince { [pscustomobject]@{ Line = '[12/19 01:32:33 PM] Cooldown timer not expired.' } }
+            Mock Set-LotroMusicMode { if ($Mode -eq 'On') { throw 'No instrument equipped: x' } }
+            { Set-LotroInstrument Lute -SettleMs 0 } | Should -Throw '*Cooldown timer not expired*after 3 tries*'
+            Should -Invoke Invoke-LotroHotkey -Times 3 -Exactly
+        }
+    }
+
+    It 'does not retry when there was no cooldown line' {
+        InModuleScope LotroMusic -Parameters @{ Config = $config } {
+            Mock Get-LotroConfig { $Config }
+            Mock Find-LotroWindow { [pscustomobject]@{ Handle = [IntPtr]1; ProcessId = 1 } }
+            Mock Get-ChatLogMark { [pscustomobject]@{ Time = Get-Date } }
+            Mock Read-ChatLogSince { }
+            Mock Invoke-LotroHotkey { [pscustomobject]@{ Key = $Key; SentAt = Get-Date } }
+            Mock Set-LotroMusicMode { if ($Mode -eq 'On') { throw 'No instrument equipped: x' } }
+            $r = Set-LotroInstrument Lute -SettleMs 0 -NoAssert
+            $r.Attempts | Should -Be 1
+            Should -Invoke Invoke-LotroHotkey -Times 1 -Exactly
+        }
+    }
+
+    It 'waits out a quickslot''s own cooldownSeconds before pressing it again' {
+        InModuleScope LotroMusic {
+            Mock Start-Sleep { }
+            Mock Write-Host { }
+            $slot = [pscustomobject]@{ Key = 'Ctrl+6'; Label = 'Bow'; CooldownSeconds = 20 }
+            $script:QuickslotPressedAt['Ctrl+6'] = (Get-Date).AddSeconds(-5)
+            Wait-QuickslotCooldown -Slot $slot
+            Should -Invoke Start-Sleep -Times 1 -Exactly -ParameterFilter { $Milliseconds -gt 14000 -and $Milliseconds -le 15000 }
+            $script:QuickslotPressedAt['Ctrl+6'] = (Get-Date).AddSeconds(-30)
+            Wait-QuickslotCooldown -Slot $slot
+            Should -Invoke Start-Sleep -Times 1 -Exactly
+            $script:QuickslotPressedAt.Remove('Ctrl+6')
+        }
+    }
+
     It 'passes other music mode errors through' {
         InModuleScope LotroMusic -Parameters @{ Config = $config } {
             Mock Get-LotroConfig { $Config }

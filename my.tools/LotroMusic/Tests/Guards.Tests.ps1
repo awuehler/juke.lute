@@ -54,8 +54,9 @@ Describe 'Wait-InputQuiet' -Tag Offline {
         InModuleScope LotroMusic {
             Mock Get-InputIdleMs { 0 }
             Mock Get-KeyboardActive { $true }
+            Mock Get-HeldKeyName { 'LeftCtrl (0xA2)' }
             $script:LastOwnInputAt = [datetime]::MinValue
-            { Wait-InputQuiet -QuietSeconds 2 -TimeoutSeconds 1 } | Should -Throw '*kept typing*'
+            { Wait-InputQuiet -QuietSeconds 2 -TimeoutSeconds 1 } | Should -Throw '*kept typing*held down: LeftCtrl (0xA2)*'
         }
     }
 

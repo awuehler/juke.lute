@@ -23,6 +23,11 @@
     "on": "/music",
     "off": "/music off"
   },
-  "_quickslotsComment": "Quickslot keys for Set-LotroInstrument, set in %APPDATA%\\LotroMusic\\config.json: [ { \"key\": \"Ctrl+7\", \"label\": \"Lute\", \"kind\": \"instrument\" }, { \"key\": \"Ctrl+6\", \"label\": \"Bow\", \"kind\": \"other\" } ]. kind other is a ranged item that replaces the instrument (how an instrument is unequipped). Only these keys are ever sent.",
-  "quickslots": []
+  "_quickslotsComment": "Quickslot keys for Set-LotroInstrument, set in %APPDATA%\\LotroMusic\\config.json: [ { \"key\": \"Ctrl+7\", \"label\": \"Lute\", \"kind\": \"instrument\" }, { \"key\": \"Ctrl+6\", \"label\": \"Bow\", \"kind\": \"other\" } ]. kind other is a ranged item that replaces the instrument (how an instrument is unequipped). Only these keys are ever sent. Optional cooldownSeconds: never press that slot again sooner (item swaps have a cooldown in game, longest on weapons).",
+  "quickslots": [],
+  "quickslotCooldown": {
+    "_comment": "When an equip check fails and the chat log says 'Cooldown timer not expired', wait retrySeconds and press again, up to maxTries presses in all.",
+    "retrySeconds": 10,
+    "maxTries": 3
+  }
 }

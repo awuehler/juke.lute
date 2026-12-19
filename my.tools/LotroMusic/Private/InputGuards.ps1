@@ -29,6 +29,20 @@ function Get-KeyboardActive {
 
 <#
 .SYNOPSIS
+    Names of the keys held down right now, e.g. 'LControlKey (0xA2)'.
+#>
+function Get-HeldKeyName {
+    Initialize-LotroNative
+    $names = @{ 0x08 = 'Backspace'; 0x09 = 'Tab'; 0x0D = 'Enter'; 0x10 = 'Shift'; 0x11 = 'Ctrl'; 0x12 = 'Alt'; 0x1B = 'Esc'; 0x20 = 'Space'
+        0x5B = 'LeftWin'; 0x5C = 'RightWin'; 0xA0 = 'LeftShift'; 0xA1 = 'RightShift'; 0xA2 = 'LeftCtrl'; 0xA3 = 'RightCtrl'; 0xA4 = 'LeftAlt'; 0xA5 = 'RightAlt' }
+    foreach ($vk in [LotroMusic.Native]::HeldKeys()) {
+        $n = if ($names.ContainsKey($vk)) { $names[$vk] } elseif (($vk -ge 0x30 -and $vk -le 0x39) -or ($vk -ge 0x41 -and $vk -le 0x5A)) { [string][char]$vk } else { 'key' }
+        '{0} (0x{1:X2})' -f $n, $vk
+    }
+}
+
+<#
+.SYNOPSIS
     Update and return the time of the last input that was not ours.
 #>
 function Update-HumanInput {
@@ -108,7 +122,9 @@ function Wait-InputQuiet {
         if (Get-KeyboardActive) { $quietSince = $now }
         if (($now - $quietSince).TotalSeconds -ge $QuietSeconds) { return }
         if ($now -ge $deadline) {
-            throw "The player kept typing for $TimeoutSeconds seconds; not sending so keys do not mix."
+            $held = @(Get-HeldKeyName)
+            $which = if ($held.Count) { " Windows reports these keys held down: $($held -join ', '). If you are not pressing them, tap each once to release it." } else { '' }
+            throw "The player kept typing for $TimeoutSeconds seconds; not sending so keys do not mix.$which"
         }
         Start-Sleep -Milliseconds $PollMs
     }

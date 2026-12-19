@@ -14,7 +14,7 @@ function Initialize-LotroNative {
     $loaded = 'LotroMusic.Native' -as [type]
     if ($loaded) {
         # A compiled type cannot be replaced in a running session.
-        if (-not $loaded.GetMethod('Chord')) { throw 'This PowerShell window has an older copy of the LotroMusic key helpers loaded. Open a new PowerShell window and import the module again.' }
+        if (-not $loaded.GetMethod('HeldKeys')) { throw 'This PowerShell window has an older copy of the LotroMusic key helpers loaded. Open a new PowerShell window and import the module again.' }
         return
     }
 
@@ -117,6 +117,17 @@ namespace LotroMusic
                 if ((GetAsyncKeyState(vk) & 0x8000) != 0) return true;
             }
             return false;
+        }
+
+        // Virtual-key codes held down right now (for error messages).
+        public static int[] HeldKeys()
+        {
+            var held = new System.Collections.Generic.List<int>();
+            for (int vk = 0x08; vk <= 0xFE; vk++)
+            {
+                if ((GetAsyncKeyState(vk) & 0x8000) != 0) held.Add(vk);
+            }
+            return held.ToArray();
         }
 
         public static bool KeyVk(ushort vk, bool up)

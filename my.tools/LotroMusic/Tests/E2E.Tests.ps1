@@ -292,6 +292,8 @@ Describe 'Level 4 - emote list and long emotes' -Tag Level4, E2E {
     It 'times the long emote with the player watching' {
         Write-Host "    >>> /$longEmote will play. Watch your character and press Enter here when it stops (L + Enter if it loops). The test stops waiting after $longMax s." -ForegroundColor Yellow
         $m = Measure-LotroEmote $longEmote -TextMode $mode -TimeoutSeconds $e2e.timeoutSeconds -MaxSeconds $longMax
+        $m | Should -Not -BeNullOrEmpty -Because "/$longEmote should play (see the line above for the game's reply)"
+        if ($m.Skipped) { Set-ItResult -Inconclusive -Because 'you answered S (skip), so nothing was timed; run level 4 again to time it'; return }
         Write-Host "    $longEmote : $($m.Seconds) s, loops: $($m.Loops), capped: $($m.Capped)"
         Save-E2EState @{ longEmote = $longEmote; longEmoteSeconds = $m.Seconds; longEmoteLoops = $m.Loops; longEmoteCapped = $m.Capped }
         $m.Seconds | Should -BeGreaterThan 0
@@ -371,11 +373,14 @@ Describe 'Level 6 - instrument equip' -Tag Level6, E2E {
         if (-not $script:instruments.Count) { Set-ItResult -Inconclusive -Because 'no instrument quickslots configured'; return }
         $failed = @()
         $seen = @()
+        $first = $true
         foreach ($s in $script:instruments) {
-            [void](Set-LotroInstrument -Unequip -Verify None -TextMode $mode)
+            # The bow is already on after the unequip test; pressing it again only hits its cooldown.
+            if (-not $first) { [void](Set-LotroInstrument -Unequip -Verify None -TextMode $mode) }
+            $first = $false
             $r = Set-LotroInstrument $s.Key -Verify ChatLog -TextMode $mode -NoAssert
             Write-Host ("    {0,-8} {1,-7} equipped: {2}" -f $r.Label, $r.Key, $r.InstrumentEquipped)
-            $seen += "$($r.Label) $($r.Key)=$($r.InstrumentEquipped)"
+            $seen += "$($r.Label) $($r.Key)=$($r.InstrumentEquipped) tries=$($r.Attempts)"
             if (-not $r.InstrumentEquipped) { $failed += "$($r.Label) ($($r.Key))" }
         }
         Save-E2EState @{ instrumentEquip = $seen }

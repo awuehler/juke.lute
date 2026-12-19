@@ -7,7 +7,8 @@
     "busy": "^You are too busy to do that",
     "success": "^You\\b",
     "notSuccess": "^You('ve earned| (have acquired|have gained|have earned|have participated|have averted|have set off|have been|purchased|discovered|successfully|should|are welcomed|open the|begin playing|can't|cannot|must)\\b)",
-    "noInstrument": "can't play music without an equipped instrument"
+    "noInstrument": "can't play music without an equipped instrument",
+    "cooldown": "^Cooldown timer not expired"
   },
   "playRules": {
     "_comment": "How the dances play, from a player's notes (2026-12). Checked in order; the first rule whose match (a -like wildcard) fits the name wins. cycle: seconds for one pass of the animation (min, max). persistent: loops until the character moves or does something else. totalSeconds: a non-persistent dance loops until this many seconds, then stops by itself.",

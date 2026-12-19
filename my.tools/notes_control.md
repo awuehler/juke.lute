@@ -22,7 +22,7 @@
 
 A PowerShell module (`my.tools\LotroMusic`) to pick, queue, and hand off *.abc melodies to LOTRO from outside the game client. It builds on the same Music folder used by the "Jukebox Player" and "Songbook Index" scripts.
 
-- Status: **step 1 built and passing in game** (emote injection, emote list, long emotes, music mode; levels 0 to 5 of the e2e suite); instrument equip by quickslot key built, level 6 not yet run in game; every other public function is a stub until its build step lands
+- Status: **step 1 built and passing in game** (emote injection, emote list, long emotes, music mode; levels 0 to 5 of the e2e suite); instrument equip by quickslot key passing in game (level 6); every other public function is a stub until its build step lands
 - Target: Powershell 7 (Windows Powershell 5.1 also loads it), Pester 5 or newer for tests
 
 ## Quick Start (Step 1)
@@ -245,11 +245,12 @@ Confirmed in game (2026-12-16, levels 0 to 3 all passing):
     - `/dance_<race>3` and `/dance_<race>4`: 4 to 8 s cycle, loops, stops by itself after 400 s
     - Other `/dance_<name>` (jig, lute, stoor): 4 to 8 s cycle, loops, stops by itself after 200 s
     - Timing runs agree on the stop times (dance_elf4 400.6 s, dance_stoor 198.4 s). Hand-timed cycles read long (dance 13.1 s, dance1 8.5 s), because they include the send delay and reaction time, so the rule's cycle wins
+  - Level 6 (2026-12-19): the bow's quickslot replaces the instrument in the ranged slot (`/music` then reports no instrument); every instrument quickslot equips its instrument; pressing the key of the instrument already held leaves it equipped
+  - Item swaps have a cooldown (anti-exploit, longest on weapons): pressing the bow again about 8 s after the last bow press wrote `Cooldown timer not expired.` and did nothing. `Set-LotroInstrument` presses again after `quickslotCooldown.retrySeconds` (10) when that line appears, and a quickslot's `cooldownSeconds` (bow: 20) keeps it from being pressed sooner
 
 Still to confirm in game before building on them:
 
   - Whether Enter is safe to send while another game panel (e.g. the map) has focus
   - Whether /play accepts backslash paths and a part number, e.g. `/play juke.duet\<name> 2`
-  - Instruments equip in the ranged slot for every class, and a ranged item's quickslot replaces one (level 6 checks this)
   - Whether instrument swaps are blocked in combat or during a song
   - How to stop a song cleanly
