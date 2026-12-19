@@ -9,9 +9,7 @@
   "longEmoteMaxSeconds": 60,
   "interruptEmote": "wave",
   "timeoutSeconds": 10,
-  "instrumentHotkeys": {
-    "Lute of Ages": "Ctrl+1",
-    "Basic Flute": "Ctrl+2"
-  },
+  "instrumentSample": [],
+  "_instrumentSampleComment": "Quickslot labels or keys to test at level 6 (empty: every instrument in the quickslots config).",
   "fixtureFolder": "_e2e"
 }

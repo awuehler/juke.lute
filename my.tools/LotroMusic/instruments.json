@@ -22,7 +22,8 @@
     { "name": "Sprightly Fiddle",          "family": "fiddle",   "aliases": [] },
     { "name": "Basic Bassoon",             "family": "bassoon",  "aliases": [] },
     { "name": "Lonely Mountain Bassoon",   "family": "bassoon",  "aliases": [] },
-    { "name": "Brusque Bassoon",           "family": "bassoon",  "aliases": [] }
+    { "name": "Brusque Bassoon",           "family": "bassoon",  "aliases": [] },
+    { "name": "Summer Celebration Bassoon", "family": "bassoon", "aliases": [] }
   ],
   "familyOnly": [ "Bassoon", "Fiddle", "Lute", "Harp" ],
   "folderTags": {

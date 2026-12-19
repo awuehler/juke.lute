@@ -22,7 +22,7 @@
 
 A PowerShell module (`my.tools\LotroMusic`) to pick, queue, and hand off *.abc melodies to LOTRO from outside the game client. It builds on the same Music folder used by the "Jukebox Player" and "Songbook Index" scripts.
 
-- Status: **step 1 built and passing in game** (emote injection, emote list, long emotes, music mode; levels 0 to 5 of the e2e suite); every other public function is a stub until its build step lands
+- Status: **step 1 built and passing in game** (emote injection, emote list, long emotes, music mode; levels 0 to 5 of the e2e suite); instrument equip by quickslot key built, level 6 not yet run in game; every other public function is a stub until its build step lands
 - Target: Powershell 7 (Windows Powershell 5.1 also loads it), Pester 5 or newer for tests
 
 ## Quick Start (Step 1)
@@ -49,7 +49,7 @@ End to end tests (offline tests first, then levels 0 to 3 against the running cl
   - Level 1 tries all three text modes (ScanCode, Unicode, Paste) and saves the first that works to `Tests\e2e-state.json` for later levels
   - A `Typing` pre-flight runs first: a small scratch window takes focus for a few seconds while text is typed into it
   - Level 3 asks you to tap Shift, then opens a small focus-stealing window mid-send to prove no keys leak; clear the game's chat box when it asks
-  - Levels 4 and 5 ask questions at the console, so they only run when asked for: `Invoke-LotroE2E -Level 4,5`
+  - Levels 4 to 6 ask questions at the console, so they only run when asked for: `Invoke-LotroE2E -Level 4,5,6`
   - Offline tests only: `Invoke-Pester .\my.tools\LotroMusic\Tests -Tag Offline`
 
 Emotes and music mode (with keystroke sending on):
@@ -62,6 +62,14 @@ Emotes and music mode (with keystroke sending on):
     PS> Send-LotroEmote dance_jig -Verify ChatLog -Wait
     PS> Set-LotroMusicMode On                        # instrument must be equipped
     PS> Set-LotroMusicMode Off
+    PS> Set-LotroInstrument Lute                     # press the Lute quickslot key, check with /music
+    PS> Set-LotroInstrument summer                   # a unique part of the label (full item names, e.g. Summer Celebration Bassoon)
+    PS> Set-LotroInstrument Ctrl+=                   # or the key
+    PS> Set-LotroInstrument -Unequip                 # press the Bow slot; the bow replaces the instrument
+
+  - Quickslot keys are set once in `%APPDATA%\LotroMusic\config.json` (`quickslots`: key, label, kind `instrument` or `other`); only those keys are ever pressed
+  - The game has no equip or unequip command, so a ranged item on its own quickslot (kind `other`) is how an instrument is put away
+  - Music mode is left first (number keys play notes in it); the check sends `/music` and watches for the no-instrument line, which shows that *an* instrument is equipped, not which one (`-Verify Manual` asks)
 
 ## Ground Rules
 
@@ -110,10 +118,10 @@ The LOTRO terms of service forbid 3rd party programs that play the game on behal
 | Situation | Action |
 |---|---|
 | Right instrument equipped | Send the /play command |
-| Right instrument in backpack | Plugin shows an "Equip: \<item\>" quickslot (player clicks) |
+| Right instrument on a quickslot | Press its key (`Set-LotroInstrument`) |
 | Not carried by this character | Skip, offer a family substitute, or name a character that has it |
 | Multi-part file | Pick the part that matches the equipped instrument (`/play <file> <part>`) |
-| End of playlist | Plugin shows "Re-equip \<previous ranged item\>" |
+| End of playlist | Press the ranged item's quickslot (`Set-LotroInstrument -Unequip`) |
 
 Plugins cannot equip items and LOTRO has no /equip command; equipping is always a player click on a quickslot (or, in opt-in keystroke mode, a hotbar key the player assigned).
 
@@ -182,7 +190,7 @@ Each test `/emote` carries a nonce, e.g. `/emote tunes up (e2e-7f3a)`, and passe
 | 3 Interference | Send while typing / chat box open | Guards hold, no stray keys |
 | 4 Emotes | Scan a sample (wave, bow, jump, dance); send a locked one; time the long emote (the test stops waiting after `longEmoteMaxSeconds`, default 60, since capped dances run 200 or 400 s); send a second emote mid-dance | Replies are classified; a locked emote is not reported as delivered; play time and interrupt behavior recorded |
 | 5 Music mode | `/music off`, `/music`, `/music off`, with the player confirming each | Enter and leave music mode; never left on after a failure |
-| 6 Instrument | Hotbar key for an instrument, then plugin status | Equip by keystroke |
+| 6 Instrument | Bow quickslot, then each instrument's quickslot with the bow between, each checked with `/music`; the player confirms one; the same key pressed twice is recorded | Unequip and equip by quickslot key |
 | 7 Play | `/play _e2e\scale-<family>` (10 second fixture) | Play path, start and end detection |
 | 8 Queue | 3 song playlist across 2 instruments | Queue + instrument check + log together |
 | 9 Recovery | Alt-tab mid-test, client closed | Clean abort and clear error |
@@ -242,6 +250,6 @@ Still to confirm in game before building on them:
 
   - Whether Enter is safe to send while another game panel (e.g. the map) has focus
   - Whether /play accepts backslash paths and a part number, e.g. `/play juke.duet\<name> 2`
-  - Instruments equip in the ranged slot for every class
+  - Instruments equip in the ranged slot for every class, and a ranged item's quickslot replaces one (level 6 checks this)
   - Whether instrument swaps are blocked in combat or during a song
   - How to stop a song cleanly

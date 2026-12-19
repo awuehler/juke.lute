@@ -340,7 +340,62 @@ Describe 'Level 5 - music mode' -Tag Level5, E2E {
 }
 
 Describe 'Level 6 - instrument equip' -Tag Level6, E2E {
-    It 'hotbar key equips the configured instrument (confirmed by bridge status)' -Skip {
+    BeforeAll {
+        $mode = Get-E2ETextMode
+        $slots = @(InModuleScope LotroMusic { Get-LotroQuickslot })
+        $wanted = @($e2e.instrumentSample | Where-Object { $_ })
+        $script:instruments = @(if ($wanted.Count) {
+                foreach ($w in $wanted) { InModuleScope LotroMusic -Parameters @{ N = $w } { Resolve-LotroQuickslot -Name $N } }
+            }
+            else { $slots | Where-Object Kind -eq 'instrument' })
+        $script:unequipOk = $false
+        Write-Host "    >>> Quickslots: $(($slots | ForEach-Object { "$($_.Label) $($_.Key)" }) -join ', ')" -ForegroundColor Yellow
+        Write-Host '    >>> Keep the hotbar with those keys visible, close the chat box, then press Enter here.' -ForegroundColor Yellow
+        Read-Host '       ' | Out-Null
+    }
+
+    AfterAll {
+        try { Set-LotroMusicMode Off -Verify None -TextMode $mode | Out-Null } catch { Write-Warning "Could not leave music mode: $_" }
+    }
+
+    It 'the "other" quickslot replaces the instrument (unequip)' {
+        $r = Set-LotroInstrument -Unequip -Verify ChatLog -TextMode $mode -NoAssert
+        Write-Host "    $($r.Label) $($r.Key): instrument equipped after: $($r.InstrumentEquipped); chat: $($r.ChatLines -join ' | ')"
+        Save-E2EState @{ unequipKey = $r.Key; unequipLeavesInstrument = $r.InstrumentEquipped }
+        $r.InstrumentEquipped | Should -BeFalse -Because "pressing $($r.Key) should put the $($r.Label) in the ranged slot in place of the instrument; if not, the swap route cannot unequip"
+        $script:unequipOk = $true
+    }
+
+    It 'each instrument quickslot equips an instrument (unequipping between them)' {
+        if (-not $script:unequipOk) { Set-ItResult -Skipped -Because 'unequip did not work, so equipping cannot be told apart'; return }
+        if (-not $script:instruments.Count) { Set-ItResult -Inconclusive -Because 'no instrument quickslots configured'; return }
+        $failed = @()
+        $seen = @()
+        foreach ($s in $script:instruments) {
+            [void](Set-LotroInstrument -Unequip -Verify None -TextMode $mode)
+            $r = Set-LotroInstrument $s.Key -Verify ChatLog -TextMode $mode -NoAssert
+            Write-Host ("    {0,-8} {1,-7} equipped: {2}" -f $r.Label, $r.Key, $r.InstrumentEquipped)
+            $seen += "$($r.Label) $($r.Key)=$($r.InstrumentEquipped)"
+            if (-not $r.InstrumentEquipped) { $failed += "$($r.Label) ($($r.Key))" }
+        }
+        Save-E2EState @{ instrumentEquip = $seen }
+        $failed | Should -BeNullOrEmpty -Because 'every instrument quickslot should equip its instrument'
+    }
+
+    It 'the character holds the instrument just equipped (you check)' {
+        if (-not $script:unequipOk -or -not $script:instruments.Count) { Set-ItResult -Skipped -Because 'nothing equipped'; return }
+        $s = $script:instruments[0]
+        $r = Set-LotroInstrument $s.Key -Verify Manual -TextMode $mode
+        $r.Confirmed | Should -BeTrue
+    }
+
+    It 'records what pressing the equipped instrument''s key again does' {
+        if (-not $script:unequipOk -or -not $script:instruments.Count) { Set-ItResult -Skipped -Because 'nothing equipped'; return }
+        $s = $script:instruments[0]
+        $r = Set-LotroInstrument $s.Key -Verify ChatLog -TextMode $mode -NoAssert
+        Write-Host "    $($s.Label) $($s.Key) pressed again: instrument equipped after: $($r.InstrumentEquipped); chat: $($r.ChatLines -join ' | ')"
+        Save-E2EState @{ sameKeyAgainLeavesInstrument = $r.InstrumentEquipped }
+        $r.InstrumentEquipped | Should -Not -BeNullOrEmpty
     }
 }
 

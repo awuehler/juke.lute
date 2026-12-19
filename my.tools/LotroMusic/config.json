@@ -23,7 +23,6 @@
     "on": "/music",
     "off": "/music off"
   },
-  "instrumentHotkeys": {
-    "_comment": "Optional: hotbar keys the player assigned to each instrument, e.g. \"Lute of Ages\": \"Ctrl+1\". Used only in Keystrokes mode."
-  }
+  "_quickslotsComment": "Quickslot keys for Set-LotroInstrument, set in %APPDATA%\\LotroMusic\\config.json: [ { \"key\": \"Ctrl+7\", \"label\": \"Lute\", \"kind\": \"instrument\" }, { \"key\": \"Ctrl+6\", \"label\": \"Bow\", \"kind\": \"other\" } ]. kind other is a ranged item that replaces the instrument (how an instrument is unequipped). Only these keys are ever sent.",
+  "quickslots": []
 }

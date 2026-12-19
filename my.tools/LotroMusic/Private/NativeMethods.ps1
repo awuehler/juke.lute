@@ -11,7 +11,12 @@ function Initialize-LotroNative {
     [CmdletBinding()]
     param ()
 
-    if ('LotroMusic.Native' -as [type]) { return }
+    $loaded = 'LotroMusic.Native' -as [type]
+    if ($loaded) {
+        # A compiled type cannot be replaced in a running session.
+        if (-not $loaded.GetMethod('Chord')) { throw 'This PowerShell window has an older copy of the LotroMusic key helpers loaded. Open a new PowerShell window and import the module again.' }
+        return
+    }
 
     Add-Type -TypeDefinition @'
 using System;
@@ -207,6 +212,24 @@ namespace LotroMusic
             bool ok = KeyScan(ScanLeftCtrl, false);
             ok &= TapScan(v, holdMs);
             ok &= KeyScan(ScanLeftCtrl, true);
+            return ok;
+        }
+
+        // Press modifiers, tap the key, release the modifiers (always, in
+        // reverse order) so a failure never leaves Ctrl held down.
+        public static bool Chord(ushort[] modifiers, ushort scan, int holdMs)
+        {
+            bool ok = true;
+            int down = 0;
+            try
+            {
+                foreach (ushort m in modifiers) { ok &= KeyScan(m, false); down++; Thread.Sleep(15); }
+                ok &= TapScan(scan, holdMs);
+            }
+            finally
+            {
+                for (int i = down - 1; i >= 0; i--) { KeyScan(modifiers[i], true); }
+            }
             return ok;
         }
     }
