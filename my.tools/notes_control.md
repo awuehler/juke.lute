@@ -58,7 +58,7 @@ Emotes and music mode (with keystroke sending on):
     PS> Get-LotroEmote dance* -Scan                  # try each one in game: Available, Locked, Unknown, Busy
     PS> Get-LotroEmote | Where-Object Status -eq Available
     PS> Measure-LotroEmote dance                     # press Enter when it ends, L + Enter when it starts over
-    PS> Measure-LotroEmote 'dance*' -SaveToModule    # time every dance; writes emote-durations.json
+    PS> Measure-LotroEmote 'dance*' -SaveToModule    # check the dance rules by hand; writes emote-durations.json
     PS> Send-LotroEmote dance_jig -Verify ChatLog -Wait
     PS> Set-LotroMusicMode On                        # instrument must be equipped
     PS> Set-LotroMusicMode Off
@@ -180,7 +180,7 @@ Each test `/emote` carries a nonce, e.g. `/emote tunes up (e2e-7f3a)`, and passe
 | 1 Emote | One nonce /emote round trip per text mode | Keys arrive and can be read back; picks the text mode |
 | 2 Repeat | Five emotes, unique nonces | Pacing, no drops or doubles, latency numbers |
 | 3 Interference | Send while typing / chat box open | Guards hold, no stray keys |
-| 4 Emotes | Scan a sample (wave, bow, jump, dance); send a locked one; time the long emote; send a second emote mid-dance | Replies are classified; a locked emote is not reported as delivered; play time and interrupt behavior recorded |
+| 4 Emotes | Scan a sample (wave, bow, jump, dance); send a locked one; time the long emote (the test stops waiting after `longEmoteMaxSeconds`, default 60, since capped dances run 200 or 400 s); send a second emote mid-dance | Replies are classified; a locked emote is not reported as delivered; play time and interrupt behavior recorded |
 | 5 Music mode | `/music off`, `/music`, `/music off`, with the player confirming each | Enter and leave music mode; never left on after a failure |
 | 6 Instrument | Hotbar key for an instrument, then plugin status | Equip by keystroke |
 | 7 Play | `/play _e2e\scale-<family>` (10 second fixture) | Play path, start and end detection |
@@ -198,7 +198,7 @@ Each test `/emote` carries a nonce, e.g. `/emote tunes up (e2e-7f3a)`, and passe
       LotroMusic.psd1 / LotroMusic.psm1
       config.json           default paths and delivery mode (overridable)
       instruments.json      item name variants and families
-      emotes.json           in-game emote names, long emotes, chat reply patterns
+      emotes.json           in-game emote names, long emotes, dance play rules, chat reply patterns
       emote-durations.json  measured emote play times (shared game data)
       Public\               exported commands (one file each)
       Private\              helpers (abc parsing, window/input, bridge files)
@@ -228,12 +228,17 @@ Confirmed in game (2026-12-16, levels 0 to 3 all passing):
   - There is no slash command that lists emotes; the list is the Collections > Emotes panel, copied into `LotroMusic\emotes.json` (names use letters, digits, and underscores, e.g. `dance_elf2`)
   - Without an instrument equipped, `/music` writes `You can't play music without an equipped instrument.`; no other music mode line was seen in the log
   - A song start is logged as `You begin playing "<Title> (m:ss)."` (useful for watching playback, step 4)
-  - Levels 4 and 5 (2026-12-17): `/dance` loops until something else happens (timed at about 6.5 s before the player stopped watching); `/wave` in the middle of it plays and cuts the dance short (no busy reply); `/jump` is locked on the test character; `/music` and `/music off` enter and leave music mode and write no chat line, so only the player can confirm them
+  - Levels 4 and 5 (2026-12-17): `/dance` loops until something else happens (see the dance rules below); `/wave` in the middle of it plays and cuts the dance short (no busy reply); `/jump` is locked on the test character; `/music` and `/music off` enter and leave music mode and write no chat line, so only the player can confirm them
   - `/music` toggles (a second `/music` leaves music mode), so `Set-LotroMusicMode On` sends `/music off` first; `/music` does not equip an instrument from the bags
+  - How the dances play (player's notes, 2026-12-18; kept as `playRules` in `emotes.json`):
+    - `/dance`: 1 to 2 s cycle, loops until interrupted
+    - `/dance1` to `/dance3`: 2 to 4 s cycle, loops until interrupted
+    - `/dance_elf`, `_elf2`, `_dwarf`, `_dwarf2`, `_hobbit`, `_hobbit2`, `_man`, `_man2`: 4 to 8 s cycle, loops, stops by itself after 200 s
+    - `/dance_<race>3` and `/dance_<race>4`: 4 to 8 s cycle, loops, stops by itself after 400 s
+    - Other `/dance_<name>` (jig, lute, stoor): 4 to 8 s cycle, loops, stops by itself after 200 s
+    - Timing runs agree on the stop times (dance_elf4 400.6 s, dance_stoor 198.4 s). Hand-timed cycles read long (dance 13.1 s, dance1 8.5 s), because they include the send delay and reaction time, so the rule's cycle wins
 
 Still to confirm in game before building on them:
-
-  - How long the other long emotes play: `Measure-LotroEmote 'dance*' -Repeat 2 -SaveToModule` times every dance and writes `LotroMusic\emote-durations.json` (shared game data, committed)
 
   - Whether Enter is safe to send while another game panel (e.g. the map) has focus
   - Whether /play accepts backslash paths and a part number, e.g. `/play juke.duet\<name> 2`

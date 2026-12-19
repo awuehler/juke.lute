@@ -6,6 +6,7 @@
   "emoteText": "tunes up",
   "scanSample": [ "wave", "bow", "jump" ],
   "longEmote": "dance",
+  "longEmoteMaxSeconds": 60,
   "interruptEmote": "wave",
   "timeoutSeconds": 10,
   "instrumentHotkeys": {

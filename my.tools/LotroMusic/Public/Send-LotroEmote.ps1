@@ -40,8 +40,10 @@
     Defaults to the nonce or the -Text for /emote text.
 
 .PARAMETER Wait
-    After sending, wait for the emote's measured play time (see
-    Measure-LotroEmote), so the next command does not cut it short.
+    After sending, wait for the emote's play time (Get-EmoteDuration: the
+    dance rules in emotes.json, or the time measured by Measure-LotroEmote),
+    so the next command does not cut it short. For a looping emote that is
+    one cycle, not its whole run (a capped dance runs 200 or 400 seconds).
 
 .PARAMETER WaitSeconds
     After sending, wait this many seconds (overrides the measured time).

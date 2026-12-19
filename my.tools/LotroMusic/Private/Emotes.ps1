@@ -168,7 +168,7 @@ function Save-ModuleEmoteDuration {
     $sorted = [ordered]@{}
     foreach ($k in ($table.Keys | Sort-Object)) { $sorted[$k] = $table[$k] }
     $doc = [ordered]@{
-        _comment  = 'Emote play times measured in game with Measure-LotroEmote -SaveToModule. seconds: until the animation ends, or one cycle when loops is true (a looping emote plays until the character moves or does something else). Timed by eye, so allow about half a second.'
+        _comment  = 'Emote play times measured in game with Measure-LotroEmote -SaveToModule: seconds from sending until the player pressed Enter. loops false: the whole run until the animation stopped by itself. loops true: one cycle, timed by hand, so it reads long. Cycle lengths and stop times for the dances are in playRules in emotes.json, which win over a hand-timed cycle.'
         durations = $sorted
     }
     $json = ($doc | ConvertTo-Json -Depth 4) -replace "`r?`n", "`r`n"
@@ -177,13 +177,82 @@ function Save-ModuleEmoteDuration {
 
 <#
 .SYNOPSIS
-    Play time of an emote: this machine's own measurement (cache) first,
-    then the shared emote-durations.json, or $null.
+    The first playRules entry in emotes.json whose match fits the name, or $null.
+#>
+function Get-EmotePlayRule {
+    param ([Parameter(Mandatory)][string]$Name)
+    $rules = (Get-EmoteCatalog).playRules
+    if (-not $rules) { return }
+    foreach ($r in @($rules.rules)) {
+        if ($Name -like $r.match) { return $r }
+    }
+}
+
+<#
+.SYNOPSIS
+    How an emote plays, from its play rule (emotes.json) and the newest
+    measurement (this machine's cache first, then the shared
+    emote-durations.json). $null when there is neither.
+
+.OUTPUTS
+    seconds          one cycle for a looping emote, else the whole play
+                     time; what Send-LotroEmote -Wait waits
+    loops            the animation repeats
+    persistent       it repeats until the character does something else
+    totalSeconds     when a looping, non-persistent emote stops by itself
+    cycleMin/Max     cycle length range from the rule
+    measuredSeconds  the measured time (send until Enter), and samples
+    source           Rule, Measured, or Rule+Measured
+
+    A rule's cycle wins over a measured loop: a loop timed by hand includes
+    the send delay and the player's reaction, so it reads long.
 #>
 function Get-EmoteDuration {
     param ([Parameter(Mandatory)][string]$Name)
+
+    $m = $null
     $d = (Get-EmoteCache).durations.PSObject.Properties[$Name]
-    if ($d) { return $d.Value }
-    $shared = Get-ModuleEmoteDuration
-    if ($shared -and $shared.PSObject.Properties[$Name]) { $shared.$Name }
+    if ($d) { $m = $d.Value }
+    else {
+        $shared = Get-ModuleEmoteDuration
+        if ($shared -and $shared.PSObject.Properties[$Name]) { $m = $shared.$Name }
+    }
+    $rule = Get-EmotePlayRule $Name
+    if (-not $m -and -not $rule) { return }
+
+    $measured = if ($m) { [double]$m.seconds } else { $null }
+    $samples = if ($m -and $m.PSObject.Properties['samples']) { [int]$m.samples } else { $null }
+
+    if ($rule) {
+        $total = if ($null -ne $rule.totalSeconds) { [double]$rule.totalSeconds } else { $null }
+        # A measured whole run of a capped dance is better than the rounded rule.
+        if ($m -and -not $m.loops -and $null -ne $total) { $total = $measured }
+        $source = if ($m) { 'Rule+Measured' } else { 'Rule' }
+        [pscustomobject]@{
+            seconds         = [double]$rule.cycle[1]
+            loops           = $true
+            persistent      = [bool]$rule.persistent
+            totalSeconds    = $total
+            cycleMin        = [double]$rule.cycle[0]
+            cycleMax        = [double]$rule.cycle[1]
+            measuredSeconds = $measured
+            samples         = $samples
+            source          = $source
+        }
+    }
+    else {
+        $loops = [bool]$m.loops
+        $total = if ($loops) { $null } else { $measured }
+        [pscustomobject]@{
+            seconds         = $measured
+            loops           = $loops
+            persistent      = $loops
+            totalSeconds    = $total
+            cycleMin        = $null
+            cycleMax        = $null
+            measuredSeconds = $measured
+            samples         = $samples
+            source          = 'Measured'
+        }
+    }
 }

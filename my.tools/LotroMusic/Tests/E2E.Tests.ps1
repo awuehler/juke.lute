@@ -266,6 +266,8 @@ Describe 'Level 4 - emote list and long emotes' -Tag Level4, E2E {
         $sample = if ($e2e.scanSample) { @($e2e.scanSample) } else { @('wave', 'bow', 'jump') }
         $longEmote = if ($e2e.longEmote) { $e2e.longEmote } else { 'dance' }
         $interruptEmote = if ($e2e.interruptEmote) { $e2e.interruptEmote } else { 'wave' }
+        # Capped dances run 200 or 400 s; the test stops waiting sooner.
+        $longMax = if ($null -ne $e2e.longEmoteMaxSeconds) { [int]$e2e.longEmoteMaxSeconds } else { 60 }
         $mode = Get-E2ETextMode
     }
 
@@ -288,10 +290,10 @@ Describe 'Level 4 - emote list and long emotes' -Tag Level4, E2E {
     }
 
     It 'times the long emote with the player watching' {
-        Write-Host "    >>> /$longEmote will play. Watch your character and press Enter here when it stops (L + Enter if it loops)." -ForegroundColor Yellow
-        $m = Measure-LotroEmote $longEmote -TextMode $mode -TimeoutSeconds $e2e.timeoutSeconds
-        Write-Host "    $longEmote : $($m.Seconds) s, loops: $($m.Loops)"
-        Save-E2EState @{ longEmote = $longEmote; longEmoteSeconds = $m.Seconds; longEmoteLoops = $m.Loops }
+        Write-Host "    >>> /$longEmote will play. Watch your character and press Enter here when it stops (L + Enter if it loops). The test stops waiting after $longMax s." -ForegroundColor Yellow
+        $m = Measure-LotroEmote $longEmote -TextMode $mode -TimeoutSeconds $e2e.timeoutSeconds -MaxSeconds $longMax
+        Write-Host "    $longEmote : $($m.Seconds) s, loops: $($m.Loops), capped: $($m.Capped)"
+        Save-E2EState @{ longEmote = $longEmote; longEmoteSeconds = $m.Seconds; longEmoteLoops = $m.Loops; longEmoteCapped = $m.Capped }
         $m.Seconds | Should -BeGreaterThan 0
     }
 

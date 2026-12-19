@@ -197,6 +197,7 @@ Describe 'Measure-LotroEmote' -Tag Offline {
             $m = Measure-LotroEmote dance
             $m.Seconds | Should -BeGreaterOrEqual 7
             $m.Loops | Should -BeTrue
+            $m.Capped | Should -BeFalse
             (Get-EmoteDuration dance).loops | Should -BeTrue
         }
     }
@@ -226,10 +227,126 @@ Describe 'Measure-LotroEmote' -Tag Offline {
         }
     }
 
-    It 'falls back to the shared module durations when this machine has none' {
-        InModuleScope LotroMusic -Parameters @{ CacheDir = (Join-Path $TestDrive 'nocache') } {
+    It 'with -MaxSeconds, stops waiting for a long dance, reports it Capped, and saves nothing' {
+        InModuleScope LotroMusic -Parameters @{ CacheDir = (Join-Path $TestDrive 'capped'); ModuleFile = (Join-Path $TestDrive 'capped.json') } {
             Mock Get-LotroPaths { [pscustomobject]@{ CachePath = $CacheDir } }
-            (Get-EmoteDuration dance).seconds | Should -BeGreaterThan 0
+            Mock Get-ModuleEmoteDurationPath { $ModuleFile }
+            Mock Get-LotroEmote { }
+            Mock Send-LotroEmote { [pscustomobject]@{ Verified = $true; Status = 'Available'; SentAt = (Get-Date).AddSeconds(-60); Evidence = 'You dance.' } }
+            Mock Read-TimedAnswer { $null } -ParameterFilter { $Seconds -eq 60 }
+            Mock Write-Host { }
+
+            $m = Measure-LotroEmote dance_elf -MaxSeconds 60 -SaveToModule
+            $m.Capped | Should -BeTrue
+            $m.Seconds | Should -Be 60
+            Test-Path $ModuleFile | Should -BeFalse
+            (Get-EmoteCache).durations.PSObject.Properties['dance_elf'] | Should -BeNullOrEmpty
+            (Get-EmoteDuration dance_elf).totalSeconds | Should -Be 200
+        }
+    }
+
+    It 'Read-TimedAnswer is plain Read-Host without a limit' {
+        InModuleScope LotroMusic {
+            Mock Read-Host { 'L' }
+            Read-TimedAnswer 'x' -Seconds 0 | Should -Be 'L'
+        }
+    }
+
+    It 'falls back to the shared module durations when this machine has none' {
+        InModuleScope LotroMusic -Parameters @{ CacheDir = (Join-Path $TestDrive 'nocache'); ModuleFile = (Join-Path $TestDrive 'shared-bow.json') } {
+            Mock Get-LotroPaths { [pscustomobject]@{ CachePath = $CacheDir } }
+            Mock Get-ModuleEmoteDurationPath { $ModuleFile }
+            Save-ModuleEmoteDuration -Name bow -Seconds 2.5 -Loops $false -Samples 1
+            $d = Get-EmoteDuration bow
+            $d.seconds | Should -Be 2.5
+            $d.totalSeconds | Should -Be 2.5
+            $d.source | Should -Be 'Measured'
+        }
+    }
+}
+
+Describe 'Dance play rules' -Tag Offline {
+    BeforeDiscovery {
+        $cases = @(
+            @{ Name = 'dance'; Min = 1; Max = 2; Persistent = $true; Total = $null }
+            @{ Name = 'dance1'; Min = 2; Max = 4; Persistent = $true; Total = $null }
+            @{ Name = 'dance3'; Min = 2; Max = 4; Persistent = $true; Total = $null }
+            @{ Name = 'dance_elf'; Min = 4; Max = 8; Persistent = $false; Total = 200 }
+            @{ Name = 'dance_dwarf2'; Min = 4; Max = 8; Persistent = $false; Total = 200 }
+            @{ Name = 'dance_man2'; Min = 4; Max = 8; Persistent = $false; Total = 200 }
+            @{ Name = 'dance_hobbit3'; Min = 4; Max = 8; Persistent = $false; Total = 400 }
+            @{ Name = 'dance_elf4'; Min = 4; Max = 8; Persistent = $false; Total = 400 }
+            @{ Name = 'dance_man3'; Min = 4; Max = 8; Persistent = $false; Total = 400 }
+            @{ Name = 'dance_jig'; Min = 4; Max = 8; Persistent = $false; Total = 200 }
+            @{ Name = 'dance_stoor'; Min = 4; Max = 8; Persistent = $false; Total = 200 }
+        )
+    }
+
+    It 'every dance in the catalog has a rule' {
+        InModuleScope LotroMusic {
+            (Get-EmoteCatalog).names | Where-Object { $_ -like 'dance*' -and -not (Get-EmotePlayRule $_) } | Should -BeNullOrEmpty
+        }
+    }
+
+    It 'no rule for an emote that is not a dance' {
+        InModuleScope LotroMusic { Get-EmotePlayRule wave | Should -BeNullOrEmpty }
+    }
+
+    It '/<Name>: cycle <Min>-<Max> s, persistent <Persistent>, stops after <Total>' -ForEach $cases {
+        InModuleScope LotroMusic -Parameters $_ {
+            $r = Get-EmotePlayRule $Name
+            [double]$r.cycle[0] | Should -Be $Min
+            [double]$r.cycle[1] | Should -Be $Max
+            [bool]$r.persistent | Should -Be $Persistent
+            $r.totalSeconds | Should -Be $Total
+        }
+    }
+
+    Context 'merged with measurements' {
+        It 'uses the rule alone when nothing was measured; -Wait waits one cycle, not the whole run' {
+            InModuleScope LotroMusic -Parameters @{ CacheDir = (Join-Path $TestDrive 'rules-none'); ModuleFile = (Join-Path $TestDrive 'none.json') } {
+                Mock Get-LotroPaths { [pscustomobject]@{ CachePath = $CacheDir } }
+                Mock Get-ModuleEmoteDurationPath { $ModuleFile }
+                $d = Get-EmoteDuration dance_elf4
+                $d.source | Should -Be 'Rule'
+                $d.seconds | Should -Be 8
+                $d.loops | Should -BeTrue
+                $d.persistent | Should -BeFalse
+                $d.totalSeconds | Should -Be 400
+                $d.measuredSeconds | Should -BeNullOrEmpty
+                $p = Get-EmoteDuration dance
+                $p.persistent | Should -BeTrue
+                $p.totalSeconds | Should -BeNullOrEmpty
+                $p.seconds | Should -Be 2
+            }
+        }
+
+        It 'a measured whole run sets the stop time; a hand-timed loop does not change the cycle' {
+            InModuleScope LotroMusic -Parameters @{ CacheDir = (Join-Path $TestDrive 'rules-measured'); ModuleFile = (Join-Path $TestDrive 'measured.json') } {
+                Mock Get-LotroPaths { [pscustomobject]@{ CachePath = $CacheDir } }
+                Mock Get-ModuleEmoteDurationPath { $ModuleFile }
+                Save-ModuleEmoteDuration -Name dance_stoor -Seconds 198.4 -Loops $false -Samples 2
+                Save-ModuleEmoteDuration -Name dance -Seconds 13.1 -Loops $true -Samples 2
+                $s = Get-EmoteDuration dance_stoor
+                $s.source | Should -Be 'Rule+Measured'
+                $s.totalSeconds | Should -Be 198.4
+                $s.seconds | Should -Be 8
+                $d = Get-EmoteDuration dance
+                $d.seconds | Should -Be 2
+                $d.measuredSeconds | Should -Be 13.1
+                $d.samples | Should -Be 2
+            }
+        }
+
+        It 'lists the play rule with Get-LotroEmote' {
+            InModuleScope LotroMusic -Parameters @{ CacheDir = (Join-Path $TestDrive 'rules-list'); ModuleFile = (Join-Path $TestDrive 'none2.json') } {
+                Mock Get-LotroPaths { [pscustomobject]@{ CachePath = $CacheDir } }
+                Mock Get-ModuleEmoteDurationPath { $ModuleFile }
+                $e = Get-LotroEmote -Name dance_hobbit4
+                $e.Loops | Should -BeTrue
+                $e.Persistent | Should -BeFalse
+                $e.StopsAfter | Should -Be 400
+            }
         }
     }
 }

@@ -133,6 +133,8 @@ function Get-LotroEmote {
             Long       = $long -contains $n
             Seconds    = if ($d) { $d.seconds } else { $null }
             Loops      = if ($d) { [bool]$d.loops } else { $false }
+            Persistent = if ($d) { [bool]$d.persistent } else { $false }
+            StopsAfter = if ($d) { $d.totalSeconds } else { $null }
             Reply      = if ($s) { $s.reply } else { $null }
             Character  = $Character
         }

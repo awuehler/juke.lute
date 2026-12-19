@@ -9,6 +9,15 @@
     "notSuccess": "^You('ve earned| (have acquired|have gained|have earned|have participated|have averted|have set off|have been|purchased|discovered|successfully|should|are welcomed|open the|begin playing|can't|cannot|must)\\b)",
     "noInstrument": "can't play music without an equipped instrument"
   },
+  "playRules": {
+    "_comment": "How the dances play, from a player's notes (2026-12). Checked in order; the first rule whose match (a -like wildcard) fits the name wins. cycle: seconds for one pass of the animation (min, max). persistent: loops until the character moves or does something else. totalSeconds: a non-persistent dance loops until this many seconds, then stops by itself.",
+    "rules": [
+      { "match": "dance", "cycle": [1, 2], "persistent": true, "totalSeconds": null },
+      { "match": "dance[1-3]", "cycle": [2, 4], "persistent": true, "totalSeconds": null },
+      { "match": "dance_*[34]", "cycle": [4, 8], "persistent": false, "totalSeconds": 400 },
+      { "match": "dance_*", "cycle": [4, 8], "persistent": false, "totalSeconds": 200 }
+    ]
+  },
   "long": [
     "dance", "dance1", "dance2", "dance3",
     "dance_dwarf", "dance_dwarf2", "dance_elf", "dance_elf2", "dance_elf4",

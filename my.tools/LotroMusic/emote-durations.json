@@ -1,10 +1,35 @@
 {
-  "_comment": "Emote play times measured in game with Measure-LotroEmote -SaveToModule. seconds: until the animation ends, or one cycle when loops is true (a looping emote plays until the character moves or does something else). Timed by eye, so allow about half a second.",
+  "_comment": "Emote play times measured in game with Measure-LotroEmote -SaveToModule: seconds from sending until the player pressed Enter. loops false: the whole run until the animation stopped by itself. loops true: one cycle, timed by hand, so it reads long. Cycle lengths and stop times for the dances are in playRules in emotes.json, which win over a hand-timed cycle.",
   "durations": {
     "dance": {
-      "seconds": 6.5,
+      "seconds": 13.1,
       "loops": true,
-      "samples": 1
+      "samples": 2
+    },
+    "dance_elf4": {
+      "seconds": 400.6,
+      "loops": false,
+      "samples": 2
+    },
+    "dance_stoor": {
+      "seconds": 198.4,
+      "loops": false,
+      "samples": 2
+    },
+    "dance1": {
+      "seconds": 8.5,
+      "loops": true,
+      "samples": 2
+    },
+    "dance2": {
+      "seconds": 4.8,
+      "loops": true,
+      "samples": 2
+    },
+    "dance3": {
+      "seconds": 3.2,
+      "loops": true,
+      "samples": 2
     }
   }
 }
