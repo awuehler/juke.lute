@@ -11,5 +11,15 @@
   "timeoutSeconds": 10,
   "instrumentSample": [],
   "_instrumentSampleComment": "Quickslot labels or keys to test at level 6 (empty: every instrument in the quickslots config).",
-  "fixtureFolder": "_e2e"
+  "playSeconds": 15,
+  "playInstruments": [],
+  "_playInstrumentsComment": "Level 7: item names or quickslot labels to play a favs song on (empty: every instrument a quickslot equips). Each song plays playSeconds, then is stopped.",
+  "fixtureFolder": "_e2e",
+  "randomSongSeed": null,
+  "_randomSongSeedComment": "Level 7: a number repeats the same random draw; null draws new songs each run (the seed used is printed).",
+  "randomSongCount": 3,
+  "randomSongMinInstruments": 2,
+  "_randomSongCountComment": "Level 7: how many random solo songs to play (each playSeconds, then stopped), and how many different instruments they must need.",
+  "noteKeyCount": 6,
+  "noteKeySeconds": 60
 }

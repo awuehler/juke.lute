@@ -1,6 +1,6 @@
 @{
     RootModule           = 'LotroMusic.psm1'
-    ModuleVersion        = '0.3.0'
+    ModuleVersion        = '0.5.0'
     GUID                 = '5b7f0c2e-8a1d-4c3b-9e2f-6d4a1b0c7e93'
     Author               = 'juke.lute'
     Description          = 'Pick, queue, and hand off LOTRO *.abc melodies from outside the game client (staged; see my.tools\notes_control.md).'
@@ -12,6 +12,8 @@
         'Measure-LotroEmote'
         'Set-LotroMusicMode'
         'Set-LotroInstrument'
+        'Stop-LotroSong'
+        'Get-LotroNoteKey'
         'Invoke-LotroE2E'
         'Update-AbcLibrary'
         'Find-Song'

@@ -78,7 +78,7 @@ Describe 'Typing into a scratch window' -Tag Typing {
         @{ Mode = 'Unicode' }
         @{ Mode = 'Paste' }
     ) {
-        $command = '/emote Tunes up: A_B (e2e-abc123) juke.lute\favs'
+        $command = '/emote Tunes up: A_B (e2e-abc123) juke.bassoon\favs\Moore_&_Sadler-Wizard''s_Walk(+1) 2'
         $scratch = Start-ScratchWindow
         $scratch.Sync.Handle | Should -Not -Be ([IntPtr]::Zero) -Because 'the scratch window should open'
         $clipBefore = if ($Mode -eq 'Paste') { 'clipboard text before the paste test' }

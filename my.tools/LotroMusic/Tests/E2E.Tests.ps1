@@ -405,9 +405,226 @@ Describe 'Level 6 - instrument equip' -Tag Level6, E2E {
 }
 
 Describe 'Level 7 - play' -Tag Level7, E2E {
-    It '/play _e2e\scale-<family> starts and ends on time' -Skip {
+    BeforeAll {
+        $mode = Get-E2ETextMode
+        $playSeconds = if ($e2e.playSeconds) { [int]$e2e.playSeconds } else { 15 }
+        $paths = InModuleScope LotroMusic { Get-LotroPaths }
+        $fixtureFolder = if ($e2e.fixtureFolder) { $e2e.fixtureFolder } else { '_e2e' }
+        $fixtureDir = Join-Path $paths.MusicPath $fixtureFolder
+        if (-not (Test-Path $fixtureDir)) { [void](New-Item -ItemType Directory -Path $fixtureDir) }
+        Copy-Item (Join-Path $PSScriptRoot 'Fixtures\_e2e\*.abc') $fixtureDir -Force
+
+        # One favs song per instrument the quickslots equip: single part, a
+        # plain file name, the shortest one.
+        $script:songs = @(foreach ($file in Get-ChildItem (Join-Path $paths.MusicPath '*\favs\*.abc') -File) {
+                if ($file.Name -notmatch '^[A-Za-z0-9_().\-]+$') { continue }
+                $h = InModuleScope LotroMusic -Parameters @{ P = $file.FullName } { ConvertFrom-AbcHeader -Path $P }
+                if (@($h.Parts).Count -ne 1 -or -not $h.Duration) { continue }
+                $si = Get-SongInstrument $h
+                if ($si.Quickslot) { [pscustomobject]@{ Header = $h; Item = $si.Item; Slot = $si.Quickslot } }
+            }) | Group-Object Item | ForEach-Object { $_.Group | Sort-Object { $_.Header.Duration } | Select-Object -First 1 }
+        if ($e2e.playInstruments) { $script:songs = @($script:songs | Where-Object { $e2e.playInstruments -contains $_.Item -or $e2e.playInstruments -contains $_.Slot.Label }) }
+
+        $saved = (Get-E2EState).playPathSeparator
+        $script:sep = if ($saved) { $saved } else { $null }
+        Write-Host '    >>> Close the chat box, stand somewhere quiet (songs are heard nearby), then press Enter here.' -ForegroundColor Yellow
+        Read-Host '       ' | Out-Null
     }
-    It 'plays the matching part of the duet fixture' -Skip {
+
+    AfterAll {
+        try { InModuleScope LotroMusic { if ($script:SongExpectedEnd) { Stop-LotroSong -Method MusicOff -Verify None -Force | Out-Null } } } catch { Write-Warning "Could not stop the song: $_" }
+        try { Set-LotroMusicMode Off -Verify None -TextMode $mode | Out-Null } catch { Write-Warning "Could not leave music mode: $_" }
+    }
+
+    It 'refuses a song whose instrument has no quickslot (nothing is sent)' {
+        $harp = Join-Path $fixtureDir 'scale-harp.abc'
+        if (InModuleScope LotroMusic { Find-InstrumentQuickslot -Item 'Basic Harp' }) { Set-ItResult -Inconclusive -Because 'a quickslot equips a Basic Harp'; return }
+        { Send-PlayCommand $harp -Mode Keystrokes -TextMode $mode } | Should -Throw '*No quickslot equips Basic Harp*'
+    }
+
+    It 'finds a favs song for each instrument quickslot' {
+        foreach ($s in $script:songs) { Write-Host ("    {0,-26} {1,-8} {2} ({3:m\:ss})" -f $s.Item, $s.Slot.Key, $s.Header.MusicPath, $s.Header.Duration) }
+        $script:songs.Count | Should -BeGreaterThan 0 -Because 'favs folders should hold songs tuned for the quickslot instruments'
+    }
+
+    It 'plays the 10 s lute fixture to its end (finds the /play path form)' {
+        $fixture = Join-Path $fixtureDir 'scale-lute.abc'
+        $tries = if ($script:sep) { @($script:sep) } else { @('\', '/') }
+        $r = $null
+        foreach ($sep in $tries) {
+            $r = Send-PlayCommand $fixture -Mode Keystrokes -PathSeparator $sep -TextMode $mode -NoAssert
+            Write-Host "    $($r.Command): started $($r.Started); chat: $($r.ChatLines -join ' | ')"
+            if ($r.Started) { $script:sep = $sep; break }
+        }
+        $r.Started | Should -BeTrue -Because 'the game should log You begin playing "E2E Scale Lute (0:10)."'
+        Save-E2EState @{ playPathSeparator = $script:sep }
+        $left = $r.ExpectedEnd.AddSeconds(3) - (Get-Date)
+        if ($left.TotalMilliseconds -gt 0) { Start-Sleep -Milliseconds ([int]$left.TotalMilliseconds) }
+        $ok = (Read-Host '    >>> Did the lute play a short scale and stop by itself? (y/n)') -match '^\s*y'
+        Set-LotroMusicMode Off -Verify None -TextMode $mode | Out-Null
+        $ok | Should -BeTrue
+    }
+
+    It 'plays a favs song on each instrument and stops it early (the game logs the stop)' {
+        if (-not $script:sep) { Set-ItResult -Skipped -Because 'no /play path form worked'; return }
+        $results = @()
+        $failed = @()
+        foreach ($s in $script:songs) {
+            $r = Send-PlayCommand $s.Header -Mode Keystrokes -PathSeparator $script:sep -TextMode $mode -NoAssert
+            if (-not $r.Started) {
+                $failed += "$($s.Item): no start line ($($r.ChatLines -join ' | '))"
+                continue
+            }
+            $left = $r.SentAt.AddSeconds($playSeconds) - (Get-Date)
+            if ($left.TotalMilliseconds -gt 0) { Start-Sleep -Milliseconds ([int]$left.TotalMilliseconds) }
+            $stop = Stop-LotroSong -Method Key -Verify ChatLog -NoAssert -TextMode $mode
+            Write-Host ("    {0,-26} {1}  stopped: {2}" -f $s.Item, $r.Title, $stop.Stopped)
+            $results += "$($s.Item)=$($stop.Stopped)"
+            if (-not $stop.Stopped) { $failed += "$($s.Item): no 'You stop playing your song.' line ($($stop.ChatLines -join ' | '))" }
+        }
+        Save-E2EState @{ playInterrupt = $results }
+        $failed | Should -BeNullOrEmpty
+    }
+
+    It 'plays random solo songs that need at least two instruments, each checked, equipped, and announced' {
+        if (-not $script:sep) { Set-ItResult -Skipped -Because 'no /play path form worked'; return }
+        $count = if ($e2e.randomSongCount) { [int]$e2e.randomSongCount } else { 3 }
+        $minItems = if ($e2e.randomSongMinInstruments) { [int]$e2e.randomSongMinInstruments } else { 2 }
+        $seed = if ($null -ne $e2e.randomSongSeed) { [int]$e2e.randomSongSeed } else { Get-Random -Maximum 1000000 }
+        $minLength = $playSeconds + 45
+
+        # Draw the songs first. Until minItems instruments are in the list,
+        # each pick skips the instruments already drawn.
+        $picks = InModuleScope LotroMusic -Parameters @{ Seed = $seed; N = $count; Min = $minItems; Len = $minLength } {
+            $rng = [Random]::new($Seed)
+            $items = [Collections.Generic.List[string]]::new()
+            for ($i = 0; $i -lt $N; $i++) {
+                $skip = if (@($items | Select-Object -Unique).Count -lt $Min) { @($items) } else { @() }
+                $pick = Select-RandomSoloSong -Random $rng -MinSeconds $Len -ExcludeItem $skip
+                $items.Add($pick.Choice.Item)
+                $pick
+            }
+        }
+        $picks = @($picks)
+        Write-Host "    seed $seed drew $($picks.Count) songs:"
+        foreach ($pk in $picks) { Write-Host ("      {0,-26} {1,-8} {2}" -f $pk.Choice.Item, $pk.Choice.Slot.Key, $pk.Header.MusicPath) }
+        Save-E2EState @{ randomSongs = @("seed $seed") + @($picks | ForEach-Object { $_.Header.MusicPath }) }
+        $distinct = @($picks | ForEach-Object { $_.Choice.Item } | Select-Object -Unique)
+        $distinct.Count | Should -BeGreaterOrEqual $minItems -Because "the draw should need at least $minItems instruments (got $($distinct -join ', '))"
+
+        $failed = @()
+        $n = 0
+        foreach ($pk in $picks) {
+            $n++
+            $h = $pk.Header
+            $c = $pk.Choice
+            Write-Host ''
+            Write-Host "    [$n/$($picks.Count)] $($c.Part.Title)"
+            Write-Host "      tuned for: '$($c.Part.Instrument)' = $($c.Item); quickslot $($c.Slot.Label) ($($c.Slot.Key))"
+
+            # Check: the header's instrument is the one the quickslot equips.
+            $slotItem = InModuleScope LotroMusic -Parameters @{ S = $c.Slot } { (Resolve-InstrumentName $(if ($S.Item) { $S.Item } else { $S.Label })).Name }
+            if ($slotItem -ne $c.Item) { $failed += "${n}: quickslot $($c.Slot.Key) equips $slotItem, not $($c.Item)"; continue }
+
+            $eq = Set-LotroInstrument $c.Slot.Key -Verify ChatLog -TextMode $mode -NoAssert
+            Write-Host "      equipped: $($eq.InstrumentEquipped) after $($eq.Attempts) press(es)$(if ($eq.CooldownSeen) { ', waited out a cooldown' })"
+            if (-not $eq.InstrumentEquipped) { $failed += "${n}: pressing $($c.Slot.Key) did not equip the $($c.Item)"; continue }
+
+            $mark = InModuleScope LotroMusic { Get-ChatLogMark }
+            $r = Send-PlayCommand $h -Mode Keystrokes -NoEquip -Announce -PathSeparator $script:sep -TextMode $mode -NoAssert
+            Write-Host "      before: $($r.AnnouncedBefore)"
+            Write-Host "      $($r.Command): started $($r.Started)"
+            Write-Host "      after:  $($r.AnnouncedAfter)"
+            if (-not $r.Started) { $failed += "${n}: no start line ($($r.ChatLines -join ' | '))"; Set-LotroMusicMode Off -Verify None -TextMode $mode | Out-Null; continue }
+
+            $ok = (Read-Host "      >>> Is your character playing '$($c.Part.Title)' on the $($c.Item)? (y/n)") -match '^\s*y'
+            $left = $r.SentAt.AddSeconds($playSeconds) - (Get-Date)
+            if ($left.TotalMilliseconds -gt 0) { Start-Sleep -Milliseconds ([int]$left.TotalMilliseconds) }
+            $stop = Stop-LotroSong -Method Key -Verify ChatLog -NoAssert -TextMode $mode
+            if (-not $ok) { $failed += "${n}: you said the song or instrument was wrong" }
+
+            # Order in the chat log: before line, start, after line, stop.
+            $lines = @(InModuleScope LotroMusic -Parameters @{ M = $mark } { Remove-ChatEcho -Lines @(Read-ChatLogSince -Mark $M | ForEach-Object Line) })
+            $at = {
+                param($pattern)
+                for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match $pattern) { return $i } }
+                -1
+            }
+            $iBefore = & $at ([regex]::Escape(($r.AnnouncedBefore -split ' ', 2)[1]))
+            $iStart = & $at 'You begin playing "'
+            $iAfter = if ($r.AnnouncedAfter) { & $at ([regex]::Escape(($r.AnnouncedAfter -split ' ', 2)[1])) } else { -1 }
+            $iStop = & $at '^\[[^\]]+\] You stop playing your song'
+            Write-Host "      chat log order: before $iBefore, start $iStart, after $iAfter, stop $iStop"
+            if (-not ($iBefore -ge 0 -and $iStart -gt $iBefore -and $iAfter -gt $iStart -and $iStop -gt $iAfter)) {
+                $failed += "${n}: chat log order before $iBefore, start $iStart, after $iAfter, stop $iStop (want rising, none -1)"
+            }
+            if (-not $stop.Stopped) { $failed += "${n}: no stop line; did the announcement stop the song?" }
+        }
+        $failed | Should -BeNullOrEmpty
+    }
+    It 'plays the duet fixture part tuned for the flute' {
+        if (-not $script:sep) { Set-ItResult -Skipped -Because 'no /play path form worked'; return }
+        if (-not (InModuleScope LotroMusic { Find-InstrumentQuickslot -Item 'Basic Flute' })) { Set-ItResult -Inconclusive -Because 'no quickslot equips a Basic Flute'; return }
+        $r = Send-PlayCommand (Join-Path $fixtureDir 'duet-lute-flute.abc') -Instrument 'Basic Flute' -Mode Keystrokes -PathSeparator $script:sep -TextMode $mode -NoAssert
+        Write-Host "    $($r.Command): started $($r.Started); $($r.StartLine)"
+        $r.Part | Should -Be 2
+        $r.Started | Should -BeTrue -Because 'the game should log the flute part title'
+        $left = $r.ExpectedEnd.AddSeconds(3) - (Get-Date)
+        if ($left.TotalMilliseconds -gt 0) { Start-Sleep -Milliseconds ([int]$left.TotalMilliseconds) }
+        Set-LotroMusicMode Off -Verify None -TextMode $mode | Out-Null
+    }
+
+    It 'shows the note keys, then hears you play notes on them' {
+        $keys = @(Get-LotroNoteKey)
+        $keys.Count | Should -BeGreaterThan 0 -Because 'lotro.keymap should have MUSIC_ bindings in its MusicUI section'
+        $cols = @($keys | ForEach-Object { @($_.Modifiers) -join '+' } | Select-Object -Unique)
+        $rows = @($keys | ForEach-Object Dik | Select-Object -Unique)
+        Write-Host ''
+        Write-Host ('    {0,-8}' -f 'key') -NoNewline
+        foreach ($col in $cols) { Write-Host ('{0,-10}' -f $(if ($col) { "$col+" } else { 'alone' })) -NoNewline }
+        Write-Host ''
+        foreach ($dik in $rows) {
+            Write-Host ('    {0,-8}' -f $dik.Substring(4)) -NoNewline
+            foreach ($col in $cols) {
+                $k = @($keys | Where-Object { $_.Dik -eq $dik -and (@($_.Modifiers) -join '+') -eq $col })[0]
+                Write-Host ('{0,-10}' -f $(if ($k) { $k.Note } else { '-' })) -NoNewline
+            }
+            Write-Host ''
+        }
+        Write-Host ''
+        $slots = @(InModuleScope LotroMusic { Get-LotroQuickslot })
+        $clash = @(foreach ($k in $keys) { $s = @($slots | Where-Object { $_.Key -eq $k.Key })[0]; if ($s) { "$($k.Key) ($($k.Note), quickslot $($s.Label))" } })
+        if ($clash) {
+            Write-Host "    These note keys are also quickslot keys: $($clash -join ', ')." -ForegroundColor Yellow
+            Write-Host '    Avoid them, or press one on purpose to see whether music mode plays the note or swaps the item.' -ForegroundColor Yellow
+        }
+
+        try { Set-LotroMusicMode On -TextMode $mode | Out-Null }
+        catch {
+            $slot = @(InModuleScope LotroMusic { Get-LotroQuickslot } | Where-Object Kind -eq 'instrument')[0]
+            if (-not $slot) { throw }
+            [void](Set-LotroInstrument $slot.Key -Verify ChatLog -TextMode $mode)
+            Set-LotroMusicMode On -TextMode $mode | Out-Null
+        }
+        $count = if ($e2e.noteKeyCount) { [int]$e2e.noteKeyCount } else { 6 }
+        $seconds = if ($e2e.noteKeySeconds) { [int]$e2e.noteKeySeconds } else { 60 }
+        Write-Host "    >>> Music mode is on. Click into the game and play $count notes from the table:" -ForegroundColor Yellow
+        Write-Host "        a key alone, the same key with each modifier, then any. You have $seconds s." -ForegroundColor Yellow
+        try {
+            $presses = @(InModuleScope LotroMusic -Parameters @{ K = $keys; N = $count; S = $seconds } {
+                    Wait-NoteKeyPress -NoteKeys $K -Count $N -TimeoutSeconds $S -OnPress {
+                        param($p)
+                        Write-Host ('      {0,-12} {1}' -f $p.Key, $(if ($p.Note) { $p.Note } else { '(no note on this key)' }))
+                    }
+                })
+        }
+        finally { Set-LotroMusicMode Off -Verify None -TextMode $mode | Out-Null }
+
+        $presses.Count | Should -Be $count -Because "you had $seconds s to play $count notes"
+        @($presses | Where-Object Note).Count | Should -BeGreaterThan 0 -Because 'at least one key pressed should be a note key'
+        $ok = (Read-Host '    >>> Did each note sound, with Shift one octave up and Ctrl the sharps, as the table says? (y/n)') -match '^\s*y'
+        Save-E2EState @{ noteKeysConfirmed = $ok; noteKeysPlayed = @($presses | ForEach-Object { "$($_.Key)=$($_.Note)" }) }
+        $ok | Should -BeTrue -Because 'if a modifier played the wrong row, swap its bit in config noteKeys.modifierBits'
     }
 }
 

@@ -22,7 +22,7 @@
 
 A PowerShell module (`my.tools\LotroMusic`) to pick, queue, and hand off *.abc melodies to LOTRO from outside the game client. It builds on the same Music folder used by the "Jukebox Player" and "Songbook Index" scripts.
 
-- Status: **step 1 built and passing in game** (emote injection, emote list, long emotes, music mode; levels 0 to 5 of the e2e suite); instrument equip by quickslot key passing in game (level 6); every other public function is a stub until its build step lands
+- Status: **step 1 built and passing in game** (emote injection, emote list, long emotes, music mode; levels 0 to 5 of the e2e suite); instrument equip by quickslot key passing in game (level 6); playing a song on the instrument it was tuned for, and stopping it, passing in game (level 7); every other public function is a stub until its build step lands
 - Target: Powershell 7 (Windows Powershell 5.1 also loads it), Pester 5 or newer for tests
 
 ## Quick Start (Step 1)
@@ -49,7 +49,7 @@ End to end tests (offline tests first, then levels 0 to 3 against the running cl
   - Level 1 tries all three text modes (ScanCode, Unicode, Paste) and saves the first that works to `Tests\e2e-state.json` for later levels
   - A `Typing` pre-flight runs first: a small scratch window takes focus for a few seconds while text is typed into it
   - Level 3 asks you to tap Shift, then opens a small focus-stealing window mid-send to prove no keys leak; clear the game's chat box when it asks
-  - Levels 4 to 6 ask questions at the console, so they only run when asked for: `Invoke-LotroE2E -Level 4,5,6`
+  - Levels 4 to 7 ask questions at the console, so they only run when asked for: `Invoke-LotroE2E -Level 4,5,6,7`
   - Offline tests only: `Invoke-Pester .\my.tools\LotroMusic\Tests -Tag Offline`
 
 Emotes and music mode (with keystroke sending on):
@@ -66,9 +66,14 @@ Emotes and music mode (with keystroke sending on):
     PS> Set-LotroInstrument summer                   # a unique part of the label (full item names, e.g. Summer Celebration Bassoon)
     PS> Set-LotroInstrument Ctrl+=                   # or the key
     PS> Set-LotroInstrument -Unequip                 # press the Bow slot; the bow replaces the instrument
+    PS> Get-SongInstrument 'juke.flute\favs\A_Alyabyev-Solovey(flute)'   # the instrument each part was tuned for, and its quickslot
+    PS> Send-PlayCommand 'juke.flute\favs\A_Alyabyev-Solovey(flute)' -Mode Keystrokes   # equip, /music, /play, wait for the start line
+    PS> Send-PlayCommand 'juke.duet\favs\<song>' -Instrument Flute -Mode Keystrokes     # the duet part for that instrument
+    PS> Stop-LotroSong                               # press MusicEndSong (` by default, from lotro.keymap), then /music off
 
   - Quickslot keys are set once in `%APPDATA%\LotroMusic\config.json` (`quickslots`: key, label, kind `instrument` or `other`); only those keys are ever pressed
   - The game has no equip or unequip command, so a ranged item on its own quickslot (kind `other`) is how an instrument is put away
+  - Each quickslot can name the `item` it equips (e.g. `Lute of Ages`); a song plays only on the quickslot whose item matches its `%%part-name` (aliases and +1 variants count, other members of the family do not)
   - Music mode is left first (number keys play notes in it); the check sends `/music` and watches for the no-instrument line, which shows that *an* instrument is equipped, not which one (`-Verify Manual` asks)
 
 ## Ground Rules
@@ -191,7 +196,7 @@ Each test `/emote` carries a nonce, e.g. `/emote tunes up (e2e-7f3a)`, and passe
 | 4 Emotes | Scan a sample (wave, bow, jump, dance); send a locked one; time the long emote (the test stops waiting after `longEmoteMaxSeconds`, default 60, since capped dances run 200 or 400 s); send a second emote mid-dance | Replies are classified; a locked emote is not reported as delivered; play time and interrupt behavior recorded |
 | 5 Music mode | `/music off`, `/music`, `/music off`, with the player confirming each | Enter and leave music mode; never left on after a failure |
 | 6 Instrument | Bow quickslot, then each instrument's quickslot with the bow between, each checked with `/music`; the player confirms one; the same key pressed twice is recorded | Unequip and equip by quickslot key |
-| 7 Play | `/play _e2e\scale-<family>` (10 second fixture) | Play path, start and end detection |
+| 7 Play | A harp song is refused; the 10 s lute fixture plays to its end (finds whether /play takes \ or /); one favs song per instrument quickslot plays 15 s and is stopped with the MusicEndSong key (checked by the "You stop playing your song." line); several random solo songs from the library (not juke.duet; e2e-config randomSongCount, default 3, needing at least randomSongMinInstruments, default 2, different instruments) are each checked against their quickslot, equipped, announced in chat before /play and after the start (Send-PlayCommand -Announce, config play.announce), and the chat log order is checked; the duet fixture's flute part; the note keys from lotro.keymap are shown and the player plays several (Wait-NoteKeyPress reads key state only) | Song paired with its instrument, start detection, interrupt |
 | 8 Queue | 3 song playlist across 2 instruments | Queue + instrument check + log together |
 | 9 Recovery | Alt-tab mid-test, client closed | Clean abort and clear error |
 
@@ -246,11 +251,14 @@ Confirmed in game (2026-12-16, levels 0 to 3 all passing):
     - Other `/dance_<name>` (jig, lute, stoor): 4 to 8 s cycle, loops, stops by itself after 200 s
     - Timing runs agree on the stop times (dance_elf4 400.6 s, dance_stoor 198.4 s). Hand-timed cycles read long (dance 13.1 s, dance1 8.5 s), because they include the send delay and reaction time, so the rule's cycle wins
   - Level 6 (2026-12-19): the bow's quickslot replaces the instrument in the ranged slot (`/music` then reports no instrument); every instrument quickslot equips its instrument; pressing the key of the instrument already held leaves it equipped
+  - Note keys (game Key Mapping screen, 2026-12-19): 1-8 play C3-C4, Shift+1-8 play C4-C5, Ctrl+1-8 play B2, C#3, D#3, E3, F#3, G#3, A#3, B3. In lotro.keymap the flag bits are 0x1 Shift, 0x2 Ctrl (0x4 Alt, by the same reading of the quickslot rows); config noteKeys.modifierBits
+  - An equipped instrument is sometimes not drawn on the character (seen 2026-12-19 after seven swaps in a row) although the character panel shows it; the manual equip check asks about the character panel
+  - Level 7 (2026-12-19): `/play juke.flute\favs\<name>` works with backslashes and no .abc; a single-part file plays without its part number (X: 4, X: 9 included); a duet part plays with `/play <file> <X number>`; the start logs `You begin playing "<T: title>."`; the MusicEndSong key (the backtick key, DIK_GRAVE) stops a song and logs `You stop playing your song.`; a song that ends by itself logs nothing
   - Item swaps have a cooldown (anti-exploit, longest on weapons): pressing the bow again about 8 s after the last bow press wrote `Cooldown timer not expired.` and did nothing. `Set-LotroInstrument` presses again after `quickslotCooldown.retrySeconds` (10) when that line appears, and a quickslot's `cooldownSeconds` (bow: 20) keeps it from being pressed sooner
 
 Still to confirm in game before building on them:
 
   - Whether Enter is safe to send while another game panel (e.g. the map) has focus
-  - Whether /play accepts backslash paths and a part number, e.g. `/play juke.duet\<name> 2`
   - Whether instrument swaps are blocked in combat or during a song
-  - How to stop a song cleanly
+  - Whether Ctrl+6, Ctrl+7, Ctrl+8 play G#3, A#3, B3 in music mode or press the quickslots on the same keys (Set-LotroInstrument always leaves music mode before pressing a quickslot)
+  - Whether a custom /emote typed during a song leaves the song playing (level 7 checks for the stop line after the announcement)

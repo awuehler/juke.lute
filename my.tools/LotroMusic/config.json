@@ -25,6 +25,21 @@
   },
   "_quickslotsComment": "Quickslot keys for Set-LotroInstrument, set in %APPDATA%\\LotroMusic\\config.json: [ { \"key\": \"Ctrl+7\", \"label\": \"Lute\", \"kind\": \"instrument\" }, { \"key\": \"Ctrl+6\", \"label\": \"Bow\", \"kind\": \"other\" } ]. kind other is a ranged item that replaces the instrument (how an instrument is unequipped). Only these keys are ever sent. Optional cooldownSeconds: never press that slot again sooner (item swaps have a cooldown in game, longest on weapons).",
   "quickslots": [],
+  "play": {
+    "_comment": "Send-PlayCommand: pathSeparator between folders in /play (e2e level 7 finds which one the game takes); startTimeoutSeconds to wait for 'You begin playing'.",
+    "pathSeparator": "\\",
+    "startTimeoutSeconds": 12,
+    "announce": {
+      "_comment": "Send-PlayCommand -Announce: chat lines posted just before /play and after the game says the song began. channel must be on the allowList (/emote is seen by nearby players). Templates take {file}, {title} (T: in the ABC header), {instrument}, {duration}.",
+      "channel": "/emote",
+      "before": "is about to play {file} on the {instrument}",
+      "after": "strikes up {title}"
+    }
+  },
+  "noteKeys": {
+    "_comment": "Get-LotroNoteKey: which modifier each flag bit after a key in lotro.keymap means. Checked against the game's Key Mapping screen 2026-12-19: Shift+1-8 play C4-C5, Ctrl+1-8 play B2 and the sharps.",
+    "modifierBits": { "Ctrl": 2, "Shift": 1, "Alt": 4 }
+  },
   "quickslotCooldown": {
     "_comment": "When an equip check fails and the chat log says 'Cooldown timer not expired', wait retrySeconds and press again, up to maxTries presses in all.",
     "retrySeconds": 10,

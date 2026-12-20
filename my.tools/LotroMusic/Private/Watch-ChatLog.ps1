@@ -158,7 +158,8 @@ function Watch-ChatLog {
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     do {
         foreach ($entry in Read-ChatLogSince -Mark $Mark) {
-            $hit = if ($Regex) { $entry.Line -match $Pattern } else { $entry.Line.IndexOf($Pattern, [StringComparison]::OrdinalIgnoreCase) -ge 0 }
+            # A regex may be anchored to the start of the message (^You stop...): try the line, then the text after its timestamp.
+            $hit = if ($Regex) { $entry.Line -match $Pattern -or ($entry.Line -replace '^\[[^\]]*\]\s*', '') -match $Pattern } else { $entry.Line.IndexOf($Pattern, [StringComparison]::OrdinalIgnoreCase) -ge 0 }
             if ($hit) {
                 $now = Get-Date
                 return [pscustomobject]@{

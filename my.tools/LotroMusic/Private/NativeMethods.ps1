@@ -14,7 +14,7 @@ function Initialize-LotroNative {
     $loaded = 'LotroMusic.Native' -as [type]
     if ($loaded) {
         # A compiled type cannot be replaced in a running session.
-        if (-not $loaded.GetMethod('HeldKeys')) { throw 'This PowerShell window has an older copy of the LotroMusic key helpers loaded. Open a new PowerShell window and import the module again.' }
+        if (-not $loaded.GetMethod('IsKeyDown')) { throw 'This PowerShell window has an older copy of the LotroMusic key helpers loaded. Open a new PowerShell window and import the module again.' }
         return
     }
 
@@ -117,6 +117,11 @@ namespace LotroMusic
                 if ((GetAsyncKeyState(vk) & 0x8000) != 0) return true;
             }
             return false;
+        }
+
+        public static bool IsKeyDown(int vk)
+        {
+            return (GetAsyncKeyState(vk) & 0x8000) != 0;
         }
 
         // Virtual-key codes held down right now (for error messages).

@@ -140,11 +140,15 @@ function Wait-QuickslotCooldown {
     Bring LOTRO to the front and press one configured quickslot key, with
     the same guards as chat commands (keystrokes enabled, pacing, wait
     for the player to stop typing, focus checked). Never sends Enter.
+
+    -EndSong presses the game's MusicEndSong key from lotro.keymap instead
+    (the one key besides the quickslots that may be sent).
 #>
 function Invoke-LotroHotkey {
-    [CmdletBinding()]
+    [CmdletBinding(DefaultParameterSetName = 'Quickslot')]
     param (
-        [Parameter(Mandatory)][string]$Key,
+        [Parameter(Mandatory, ParameterSetName = 'Quickslot')][string]$Key,
+        [Parameter(Mandatory, ParameterSetName = 'EndSong')][switch]$EndSong,
         [psobject]$Window,
         [int]$HoldMs = 40
     )
@@ -155,10 +159,13 @@ function Invoke-LotroHotkey {
             "To allow it always: set delivery.keystrokes.enabled to true in $env:APPDATA\LotroMusic\config.json.")
     }
 
-    $chord = ConvertTo-KeyChord $Key
-    $allowed = @(Get-LotroQuickslot | ForEach-Object Key)
-    if ($allowed -notcontains $chord.Name) {
-        throw "Key '$($chord.Name)' is not a configured quickslot; only these can be sent: $($allowed -join ', ')."
+    if ($EndSong) { $chord = Get-MusicEndSongKey }
+    else {
+        $chord = ConvertTo-KeyChord $Key
+        $allowed = @(Get-LotroQuickslot | ForEach-Object Key)
+        if ($allowed -notcontains $chord.Name) {
+            throw "Key '$($chord.Name)' is not a configured quickslot; only these can be sent: $($allowed -join ', ')."
+        }
     }
 
     Initialize-LotroNative

@@ -104,7 +104,7 @@ function Set-LotroInstrument {
 
         $confirmed = $null
         if ($Verify -eq 'Manual') {
-            $question = if ($wantInstrument) { "Is the character now holding the $($slot.Label)? (y/n)" } else { "Is the $($slot.Label) equipped now, with no instrument? (y/n)" }
+            $question = if ($wantInstrument) { "Does the character panel (C) show the $($slot.Label) in the ranged slot? (y/n)" } else { "Does the character panel (C) show the $($slot.Label) in the ranged slot, with no instrument? (y/n)" }
             $confirmed = (Read-Host $question) -match '^\s*y'
         }
 
