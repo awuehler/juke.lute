@@ -9,6 +9,7 @@
     - [ZIP Example](#zip-example)
   - [Songbook Index](#songbook-index)
     - [Songbook Example](#songbook-example)
+  - [Music Control](#music-control)
 
 ## Jukebox Player
 
@@ -208,3 +209,10 @@ This script can also support non default locations (other than C:\ Drive) by usi
     PS C:\Users\*****\GitHub\juke.lute\my.tools> .\songbook.ps1 -UserName "MyChar" -JukeOnly
 
     PS C:\Users\*****\GitHub\juke.lute\my.tools> .\songbook.ps1 -AllUsers -JukeOnly
+
+## Music Control
+
+In development: a Powershell module (`LotroMusic`) to pick, queue, and hand off *.abc melodies to LOTRO from outside the game client, with an instrument check for each melody and an end to end test suite driven by simple emotes.
+
+- Design notes, ground rules, and build order: [notes_control.md](notes_control.md)
+- Module skeleton: `my.tools\LotroMusic` (every command is a stub until its build step lands)

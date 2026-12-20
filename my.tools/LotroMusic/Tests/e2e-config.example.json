@@ -1,0 +1,15 @@
+{
+  "_comment": "Copy to e2e-config.json (git-ignored) and edit. Run tests in a quiet spot; /emote text is visible to nearby players.",
+  "character": "YourCharacter",
+  "verify": "ChatLog",
+  "emotes": [ "/wave", "/bow", "/cheer", "/clap", "/salute" ],
+  "emoteText": "tunes up",
+  "scanSample": [ "wave", "bow", "jump" ],
+  "longEmote": "dance",
+  "longEmoteMaxSeconds": 60,
+  "interruptEmote": "wave",
+  "timeoutSeconds": 10,
+  "instrumentSample": [],
+  "_instrumentSampleComment": "Quickslot labels or keys to test at level 6 (empty: every instrument in the quickslots config).",
+  "fixtureFolder": "_e2e"
+}

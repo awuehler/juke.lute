@@ -1,0 +1,33 @@
+{
+  "_comment": "Defaults for the LotroMusic module. A null path means: derive it from the current user's Documents folder (or LOCALAPPDATA for the cache).",
+  "lotroHome": null,
+  "musicPath": null,
+  "pluginDataPath": null,
+  "chatLogPath": null,
+  "chatLogFilter": "*.txt",
+  "cachePath": null,
+  "delivery": {
+    "defaultMode": "Clipboard",
+    "keystrokes": {
+      "enabled": false,
+      "textMode": "ScanCode",
+      "minSecondsBetweenSends": 2,
+      "userInputQuietSeconds": 2,
+      "idleStopMinutes": 10,
+      "_allowListComment": "Commands that may be sent. Any emote named in emotes.json is also allowed as a canned emote.",
+      "allowList": [ "/play", "/playstart", "/music", "/emote", "/dance", "/wave", "/bow", "/cheer", "/clap", "/salute" ]
+    }
+  },
+  "music": {
+    "_comment": "Commands for Set-LotroMusicMode. The game writes no chat line when music mode starts or ends.",
+    "on": "/music",
+    "off": "/music off"
+  },
+  "_quickslotsComment": "Quickslot keys for Set-LotroInstrument, set in %APPDATA%\\LotroMusic\\config.json: [ { \"key\": \"Ctrl+7\", \"label\": \"Lute\", \"kind\": \"instrument\" }, { \"key\": \"Ctrl+6\", \"label\": \"Bow\", \"kind\": \"other\" } ]. kind other is a ranged item that replaces the instrument (how an instrument is unequipped). Only these keys are ever sent. Optional cooldownSeconds: never press that slot again sooner (item swaps have a cooldown in game, longest on weapons).",
+  "quickslots": [],
+  "quickslotCooldown": {
+    "_comment": "When an equip check fails and the chat log says 'Cooldown timer not expired', wait retrySeconds and press again, up to maxTries presses in all.",
+    "retrySeconds": 10,
+    "maxTries": 3
+  }
+}
