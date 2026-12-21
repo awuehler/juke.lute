@@ -48,7 +48,12 @@ function Get-KeymapModifierBit {
     Watch the keyboard and report each note key the player presses, until
     Count presses or TimeoutSeconds. Reads key state only; sends nothing.
     Each press: At, Key ("Ctrl+1", as held), Note (or $null when that
-    chord plays no note).
+    chord plays no note), InGame (a LOTRO window had focus).
+
+    Only InGame presses count toward Count: a key pressed while another
+    window (such as this console) has focus never reached the game.
+    GameWindows defaults to every running LOTRO client's main window;
+    -AnyWindow counts every press.
 #>
 function Wait-NoteKeyPress {
     param (
@@ -56,11 +61,19 @@ function Wait-NoteKeyPress {
         [int]$Count = 5,
         [int]$TimeoutSeconds = 45,
         [int]$PollMs = 10,
-        [scriptblock]$OnPress
+        [scriptblock]$OnPress,
+        [IntPtr[]]$GameWindows,
+        [switch]$AnyWindow
     )
 
     Initialize-LotroNative
     $native = [LotroMusic.Native]
+    if (-not $AnyWindow -and -not $GameWindows) {
+        $GameWindows = @(Get-Process -Name 'lotroclient64', 'lotroclient' -ErrorAction SilentlyContinue |
+                Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | ForEach-Object MainWindowHandle)
+    }
+    $gameSet = @{}
+    foreach ($h in @($GameWindows)) { $gameSet[[long]$h] = $true }
     $dikByVk = @{}
     foreach ($k in $NoteKeys) { if ($k.Vk -and -not $dikByVk.ContainsKey($k.Vk)) { $dikByVk[$k.Vk] = $k.Dik } }
     $vks = @($dikByVk.Keys)
@@ -68,19 +81,23 @@ function Wait-NoteKeyPress {
     foreach ($vk in $vks) { $down[$vk] = $native::IsKeyDown($vk) }
 
     $presses = [Collections.Generic.List[object]]::new()
+    $counted = 0
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
-    while ($presses.Count -lt $Count -and (Get-Date) -lt $deadline) {
+    while ($counted -lt $Count -and (Get-Date) -lt $deadline) {
         foreach ($vk in $vks) {
             $isDown = $native::IsKeyDown($vk)
             if ($isDown -and -not $down[$vk]) {
                 $held = @($script:ModifierVk.Keys | Where-Object { $native::IsKeyDown($script:ModifierVk[$_]) })
                 $match = @($NoteKeys | Where-Object { $_.Vk -eq $vk -and (@($_.Modifiers) -join '+') -eq ($held -join '+') })[0]
+                $inGame = [bool]$AnyWindow -or $gameSet.ContainsKey([long]$native::GetForegroundWindow())
                 $press = [pscustomobject]@{
-                    At   = Get-Date
-                    Key  = (@($held) + $dikByVk[$vk].Substring(4)) -join '+'
-                    Note = if ($match) { $match.Note } else { $null }
+                    At     = Get-Date
+                    Key    = (@($held) + $dikByVk[$vk].Substring(4)) -join '+'
+                    Note   = if ($match) { $match.Note } else { $null }
+                    InGame = $inGame
                 }
                 $presses.Add($press)
+                if ($inGame) { $counted++ }
                 if ($OnPress) { & $OnPress $press }
             }
             $down[$vk] = $isDown

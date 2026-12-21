@@ -610,19 +610,23 @@ Describe 'Level 7 - play' -Tag Level7, E2E {
         $seconds = if ($e2e.noteKeySeconds) { [int]$e2e.noteKeySeconds } else { 60 }
         Write-Host "    >>> Music mode is on. Click into the game and play $count notes from the table:" -ForegroundColor Yellow
         Write-Host "        a key alone, the same key with each modifier, then any. You have $seconds s." -ForegroundColor Yellow
+        Write-Host '        Only keys pressed while a LOTRO window has focus count.' -ForegroundColor Yellow
         try {
-            $presses = @(InModuleScope LotroMusic -Parameters @{ K = $keys; N = $count; S = $seconds } {
+            $all = @(InModuleScope LotroMusic -Parameters @{ K = $keys; N = $count; S = $seconds } {
                     Wait-NoteKeyPress -NoteKeys $K -Count $N -TimeoutSeconds $S -OnPress {
                         param($p)
-                        Write-Host ('      {0,-12} {1}' -f $p.Key, $(if ($p.Note) { $p.Note } else { '(no note on this key)' }))
+                        $note = if ($p.Note) { $p.Note } else { '(no note on this key)' }
+                        if ($p.InGame) { Write-Host ('      {0,-12} {1}' -f $p.Key, $note) }
+                        else { Write-Host ('      {0,-12} {1}  NOT IN GAME (focus is on another window; not counted)' -f $p.Key, $note) -ForegroundColor Red }
                     }
                 })
         }
         finally { Set-LotroMusicMode Off -Verify None -TextMode $mode | Out-Null }
 
-        $presses.Count | Should -Be $count -Because "you had $seconds s to play $count notes"
+        $presses = @($all | Where-Object InGame)
+        $presses.Count | Should -Be $count -Because "you had $seconds s to play $count notes in the game window ($($all.Count - $presses.Count) pressed elsewhere)"
         @($presses | Where-Object Note).Count | Should -BeGreaterThan 0 -Because 'at least one key pressed should be a note key'
-        $ok = (Read-Host '    >>> Did each note sound, with Shift one octave up and Ctrl the sharps, as the table says? (y/n)') -match '^\s*y'
+        $ok = InModuleScope LotroMusic { Read-YesNo '    >>> Did each note sound, with Shift one octave up and Ctrl the sharps, as the table says? (y/n)' }
         Save-E2EState @{ noteKeysConfirmed = $ok; noteKeysPlayed = @($presses | ForEach-Object { "$($_.Key)=$($_.Note)" }) }
         $ok | Should -BeTrue -Because 'if a modifier played the wrong row, swap its bit in config noteKeys.modifierBits'
     }

@@ -425,3 +425,33 @@ Describe 'Note keys' -Tag Offline {
         }
     }
 }
+
+Describe 'Answering y/n after playing notes' -Tag Offline {
+    It 'Read-YesNo asks again until the answer is y or n' {
+        InModuleScope LotroMusic {
+            $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('@$^&1234', '', 'No'))
+            Mock Read-Host { $script:answers.Dequeue() }
+            Mock Write-Host { }
+            Read-YesNo 'Did it sound? (y/n)' | Should -BeFalse
+            Should -Invoke Read-Host -Times 3 -Exactly
+        }
+    }
+
+    It 'Read-YesNo returns true for y' {
+        InModuleScope LotroMusic {
+            Mock Read-Host { ' yes' }
+            Read-YesNo 'q' | Should -BeTrue
+        }
+    }
+
+    It 'Clear-ConsoleInput never throws' {
+        InModuleScope LotroMusic { { Clear-ConsoleInput } | Should -Not -Throw }
+    }
+
+    It 'Wait-NoteKeyPress returns nothing and counts nothing when no key is pressed' {
+        InModuleScope LotroMusic {
+            $k = [pscustomobject]@{ Note = 'C3'; Key = '1'; Dik = 'DIK_1'; Modifiers = @(); Vk = 0x31 }
+            @(Wait-NoteKeyPress -NoteKeys $k -Count 1 -TimeoutSeconds 0.2 -GameWindows ([IntPtr]12345)).Count | Should -Be 0
+        }
+    }
+}

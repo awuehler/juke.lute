@@ -34,3 +34,31 @@ function Read-TimedAnswer {
     Write-Host " (stopped waiting after $Seconds s)"
     $null
 }
+
+<#
+.SYNOPSIS
+    Drop keys already typed into this console, so keys pressed while the
+    console (not the game) had focus can't answer the next question.
+#>
+function Clear-ConsoleInput {
+    try { if ([Console]::IsInputRedirected) { return } } catch { return }
+    try { $Host.UI.RawUI.FlushInputBuffer() } catch { }
+    try { while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) } } catch { }
+}
+
+<#
+.SYNOPSIS
+    Ask a y/n question until the answer starts with y or n; returns $true
+    for y. Typed-ahead keys are dropped first.
+#>
+function Read-YesNo {
+    param ([Parameter(Mandatory)][string]$Prompt)
+
+    Clear-ConsoleInput
+    while ($true) {
+        $a = Read-Host $Prompt
+        if ($a -match '^\s*y') { return $true }
+        if ($a -match '^\s*n') { return $false }
+        Write-Host '    Please answer y or n.'
+    }
+}
